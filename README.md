@@ -148,7 +148,7 @@ enforces the same boundary again on every query:
 | `/visual` | Concept visualisations |
 | `/visual/lab` | The DSA lab: **22 modules, 144 operations**, animated in three.js |
 | `/focus` | Focus sessions — measurable timing signals only |
-| `/progress`, `/achievements`, `/profile` | Counted from real attempts |
+| `/progress`, `/achievements`, `/profile` | Counted from real attempts; progress compares repeated placement checks on shared concepts |
 | `/diagnostic` | Adaptive placement check |
 | `/request-access` | Apply for contributor access |
 

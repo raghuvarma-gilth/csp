@@ -41,6 +41,29 @@ import { cn } from "@/lib/utils";
 
 const DAYS = 30;
 
+type DiagnosticSession = {
+  id: string;
+  chapter_id: string | null;
+  completed_at: string;
+  result: unknown;
+};
+
+type LearningImpact = {
+  baselineAt: string;
+  followUpAt: string;
+  baselineCorrect: number;
+  followUpCorrect: number;
+  compared: number;
+  practiceAttempts: number;
+  practicedConcepts: number;
+};
+
+const diagnosticPlan = (result: unknown): string[] => {
+  if (!result || typeof result !== "object" || Array.isArray(result)) return [];
+  const plan = "plan" in result ? result.plan : undefined;
+  return Array.isArray(plan) && plan.every((id) => typeof id === "string") ? plan : [];
+};
+
 const ActivityStrip = ({ byDay }: { byDay: Map<string, number> }) => {
   const days = useMemo(() => {
     const out: Array<{ key: string; date: Date; seconds: number }> = [];
@@ -105,6 +128,109 @@ const ProgressPage = () => {
         .order("started_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
+    },
+  });
+
+  const learningImpact = useQuery({
+    queryKey: ["learning-impact", user?.id],
+    enabled: Boolean(user),
+    queryFn: async (): Promise<LearningImpact | null> => {
+      const { data: sessions, error: sessionsError } = await supabase
+        .from("diagnostic_sessions")
+        .select("id, chapter_id, completed_at, result")
+        .eq("user_id", user!.id)
+        .eq("status", "completed")
+        .not("completed_at", "is", null)
+        .order("completed_at", { ascending: false })
+        .limit(12);
+      if (sessionsError) throw sessionsError;
+
+      const completed: DiagnosticSession[] = (sessions ?? []).filter(
+        (session): session is typeof session & { completed_at: string } =>
+          session.completed_at !== null,
+      );
+      if (completed.length < 2) return null;
+
+      const sessionIds = completed.map((session) => session.id);
+      const { data: responses, error: responsesError } = await supabase
+        .from("diagnostic_responses")
+        .select("session_id, concept_id, is_correct")
+        .in("session_id", sessionIds);
+      if (responsesError) throw responsesError;
+
+      const responseBySession = new Map<string, Map<string, boolean>>();
+      for (const response of responses ?? []) {
+        if (!response.concept_id) continue;
+        const byConcept = responseBySession.get(response.session_id) ?? new Map<string, boolean>();
+        byConcept.set(response.concept_id, response.is_correct);
+        responseBySession.set(response.session_id, byConcept);
+      }
+
+      let pair:
+        | {
+            baseline: DiagnosticSession;
+            followUp: DiagnosticSession;
+            baselineCorrect: number;
+            followUpCorrect: number;
+            compared: number;
+            comparedConcepts: string[];
+          }
+        | undefined;
+
+      for (let newerIndex = 0; newerIndex < completed.length && !pair; newerIndex += 1) {
+        const followUp = completed[newerIndex];
+        const followUpAnswers = responseBySession.get(followUp.id);
+        if (!followUpAnswers) continue;
+        const followUpPlan = new Set(diagnosticPlan(followUp.result));
+
+        for (let olderIndex = newerIndex + 1; olderIndex < completed.length; olderIndex += 1) {
+          const baseline = completed[olderIndex];
+          if (baseline.chapter_id !== followUp.chapter_id) continue;
+          const baselineAnswers = responseBySession.get(baseline.id);
+          if (!baselineAnswers) continue;
+
+          const sharedConcepts = diagnosticPlan(baseline.result).filter(
+            (conceptId) => followUpPlan.has(conceptId),
+          );
+          const comparedConcepts = sharedConcepts.filter(
+            (conceptId) =>
+              baselineAnswers.has(conceptId) && followUpAnswers.has(conceptId),
+          );
+          if (comparedConcepts.length === 0) continue;
+
+          pair = {
+            baseline,
+            followUp,
+            baselineCorrect: comparedConcepts.filter((id) => baselineAnswers.get(id)).length,
+            followUpCorrect: comparedConcepts.filter((id) => followUpAnswers.get(id)).length,
+            compared: comparedConcepts.length,
+            comparedConcepts,
+          };
+          break;
+        }
+      }
+
+      if (!pair) return null;
+
+      const { data: practice, error: practiceError } = await supabase
+        .from("student_attempts")
+        .select("concept_id")
+        .eq("user_id", user!.id)
+        .in("concept_id", pair.comparedConcepts)
+        .in("attempt_type", ["practice", "quiz", "coding", "revision", "explain_back"])
+        .gt("created_at", pair.baseline.completed_at)
+        .lt("created_at", pair.followUp.completed_at);
+      if (practiceError) throw practiceError;
+
+      return {
+        baselineAt: pair.baseline.completed_at,
+        followUpAt: pair.followUp.completed_at,
+        baselineCorrect: pair.baselineCorrect,
+        followUpCorrect: pair.followUpCorrect,
+        compared: pair.compared,
+        practiceAttempts: practice?.length ?? 0,
+        practicedConcepts: new Set((practice ?? []).map((attempt) => attempt.concept_id)).size,
+      };
     },
   });
 
@@ -190,6 +316,13 @@ const ProgressPage = () => {
   if (mastery.error) return <ErrorState error={mastery.error} onRetry={() => void mastery.refetch()} />;
 
   const nothingMeasured = (stats?.measured ?? 0) === 0;
+  const impactChange = learningImpact.data
+    ? Math.round(
+        ((learningImpact.data.followUpCorrect - learningImpact.data.baselineCorrect) /
+          learningImpact.data.compared) *
+          100,
+      )
+    : null;
 
   return (
     <div className="space-y-6">
@@ -262,6 +395,72 @@ const ProgressPage = () => {
           />
         </div>
       )}
+
+      <Card className="surface-card">
+        <CardHeader>
+          <CardTitle>Learning impact</CardTitle>
+          <CardDescription>
+            Compare placement checks on the same concepts. This is a progress signal, not proof
+            that practice alone caused a change.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {learningImpact.isLoading ? (
+            <p className="text-sm text-muted-foreground">Looking for comparable checks…</p>
+          ) : learningImpact.error ? (
+            <ErrorState
+              error={learningImpact.error}
+              onRetry={() => void learningImpact.refetch()}
+            />
+          ) : learningImpact.data ? (
+            <div className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <StatTile
+                  label="Earlier check"
+                  value={`${learningImpact.data.baselineCorrect} / ${learningImpact.data.compared}`}
+                  hint={new Date(learningImpact.data.baselineAt).toLocaleDateString()}
+                  icon={<CalendarDays className="h-4 w-4" aria-hidden />}
+                />
+                <StatTile
+                  label="Follow-up check"
+                  value={`${learningImpact.data.followUpCorrect} / ${learningImpact.data.compared}`}
+                  hint={new Date(learningImpact.data.followUpAt).toLocaleDateString()}
+                  icon={<CalendarDays className="h-4 w-4" aria-hidden />}
+                />
+                <StatTile
+                  label="Change"
+                  value={`${(impactChange ?? 0) > 0 ? "+" : ""}${impactChange ?? 0} pp`}
+                  hint="percentage points on matched concepts"
+                  icon={<METRIC_ICON.mastered className="h-4 w-4" aria-hidden />}
+                />
+                <StatTile
+                  label="Practice between checks"
+                  value={String(learningImpact.data.practiceAttempts)}
+                  hint={`${learningImpact.data.practicedConcepts} concepts practiced`}
+                  icon={<METRIC_ICON.measured className="h-4 w-4" aria-hidden />}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Compared {learningImpact.data.compared} concepts assessed in both checks. Questions
+                and difficulty can differ between checks.
+              </p>
+              <Button asChild size="sm" variant="outline">
+                <Link to="/diagnostic">Take another placement check</Link>
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Complete a placement check, practice, then repeat the same scope to see a
+                concept-matched comparison here.
+              </p>
+              <Button asChild size="sm" variant="outline">
+                <Link to="/diagnostic">Take a placement check</Link>
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* --------------------------------------------------------- DNA grid */}
       <section className="space-y-3">
