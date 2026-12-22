@@ -169,7 +169,10 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
   const focusBadge = focusSessionId ? formatFocusDuration(focusSeconds) : null;
 
   const displayName =
-    (user?.user_metadata?.display_name as string | undefined) ?? user?.email?.split("@")[0] ?? "there";
+    (user?.user_metadata?.display_name as string | undefined) ??
+    user?.email?.split("@")[0] ??
+    user?.phone ??
+    "there";
 
   const handleSignOut = async () => {
     await signOut();

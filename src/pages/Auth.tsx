@@ -1,9 +1,12 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Briefcase, CheckCircle2, GraduationCap, KeyRound, MailCheck, Presentation, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Briefcase, CheckCircle2, GraduationCap, KeyRound, Mail, MailCheck, Phone, Presentation, ShieldCheck } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/useAuth";
 import { dashboardFor, useUserRole } from "@/hooks/useUserRole";
 import AuthShell, { AuthCard } from "@/components/auth/AuthShell";
@@ -56,18 +59,41 @@ const emailOnly = z.object({
   email: credentials.shape.email,
 });
 
+const phoneSchema = z
+  .string()
+  .trim()
+  .transform((val) => val.replace(/[\s\-()]/g, ""))
+  .refine((val) => /^\+[1-9]\d{6,14}$/.test(val), {
+    message: "Include country code in E.164 format (e.g. +919876543210 or +15551234567).",
+  });
+
 const Auth = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [phone, setPhone] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpSentTo, setOtpSentTo] = useState<string | null>(null);
+  const [signInMethod, setSignInMethod] = useState<"email" | "phone">("email");
   const [view, setView] = useState<"signin" | "forgot" | "reset">("signin");
   const [resetSentTo, setResetSentTo] = useState<string | null>(null);
   const [resetComplete, setResetComplete] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<CredentialField | "confirmPassword", string>>>({});
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<CredentialField | "confirmPassword" | "phone" | "otp", string>>
+  >({});
   const [busy, setBusy] = useState(false);
 
-  const { signIn, sendPasswordReset, updatePassword, isRecovery, user, isLoading: authLoading } = useAuth();
+  const {
+    signIn,
+    sendPhoneOtp,
+    verifyPhoneOtp,
+    sendPasswordReset,
+    updatePassword,
+    isRecovery,
+    user,
+    isLoading: authLoading,
+  } = useAuth();
   const { role, isLoading: roleLoading } = useUserRole();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -347,39 +373,228 @@ const Auth = () => {
             <div className="relative my-6">
               <Separator />
               <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-card px-3 text-xs text-muted-foreground">
-                or continue with email
+                or sign in with
               </span>
             </div>
 
-            <form onSubmit={submit} className="space-y-4" noValidate>
-              <EmailField value={email} onChange={setEmail} error={fieldErrors.email} />
-              <div className="space-y-1.5">
-                <PasswordField
-                  value={password}
-                  onChange={setPassword}
-                  error={fieldErrors.password}
-                  mode="signin"
-                />
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => switchView("forgot")}
-                    className="text-xs font-medium text-primary hover:underline"
-                  >
-                    Forgot password?
-                  </button>
-                </div>
-              </div>
-              <ProblemAlert problem={problem} />
+            <Tabs
+              value={signInMethod}
+              onValueChange={(next) => {
+                setSignInMethod(next as "email" | "phone");
+                setProblem(null);
+                setFieldErrors({});
+              }}
+              className="space-y-4"
+            >
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="email" className="gap-1.5 text-xs">
+                  <Mail className="h-3.5 w-3.5" aria-hidden />
+                  Email
+                </TabsTrigger>
+                <TabsTrigger value="phone" className="gap-1.5 text-xs">
+                  <Phone className="h-3.5 w-3.5" aria-hidden />
+                  Phone OTP
+                </TabsTrigger>
+              </TabsList>
 
-              <Button
-                type="submit"
-                disabled={busy}
-                className="gradient-primary shadow-primary h-11 w-full text-primary-foreground"
-              >
-                {busy ? "Signing in…" : "Sign in"}
-              </Button>
-            </form>
+              <TabsContent value="email" className="mt-0">
+                <form onSubmit={submit} className="space-y-4" noValidate>
+                  <EmailField value={email} onChange={setEmail} error={fieldErrors.email} />
+                  <div className="space-y-1.5">
+                    <PasswordField
+                      value={password}
+                      onChange={setPassword}
+                      error={fieldErrors.password}
+                      mode="signin"
+                    />
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => switchView("forgot")}
+                        className="text-xs font-medium text-primary hover:underline"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                  </div>
+                  <ProblemAlert problem={problem} />
+
+                  <Button
+                    type="submit"
+                    disabled={busy}
+                    className="gradient-primary shadow-primary h-11 w-full text-primary-foreground"
+                  >
+                    {busy ? "Signing in…" : "Sign in"}
+                  </Button>
+                </form>
+              </TabsContent>
+
+              <TabsContent value="phone" className="mt-0">
+                {!otpSentTo ? (
+                  <form
+                    onSubmit={async (event) => {
+                      event.preventDefault();
+                      setProblem(null);
+                      setFieldErrors({});
+
+                      const parsedPhone = phoneSchema.safeParse(phone);
+                      if (!parsedPhone.success) {
+                        setFieldErrors({ phone: parsedPhone.error.issues[0]?.message });
+                        return;
+                      }
+
+                      setBusy(true);
+                      try {
+                        const { error } = await sendPhoneOtp(parsedPhone.data);
+                        if (error) {
+                          setProblem(readable(error.message, "phone"));
+                        } else {
+                          setOtp("");
+                          setOtpSentTo(parsedPhone.data);
+                        }
+                      } catch (cause) {
+                        setProblem(
+                          cause instanceof Error
+                            ? `Could not send OTP: ${cause.message}`
+                            : "Could not reach the server. Check your connection and try again.",
+                        );
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="space-y-4"
+                    noValidate
+                  >
+                    <div className="space-y-1.5">
+                      <Label htmlFor="phone" className="flex items-center gap-2 text-xs">
+                        <Phone className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                        Phone number
+                      </Label>
+                      <Input
+                        id="phone"
+                        type="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="+91 98765 43210"
+                        autoComplete="tel"
+                        className="h-11"
+                        aria-invalid={Boolean(fieldErrors.phone)}
+                      />
+                      <p className="text-[11px] text-muted-foreground">
+                        Include your country code (for example, +91 or +1). We will text you a 6-digit login code.
+                      </p>
+                      {fieldErrors.phone ? (
+                        <p className="text-xs text-destructive">{fieldErrors.phone}</p>
+                      ) : null}
+                    </div>
+                    <ProblemAlert problem={problem} />
+
+                    <Button
+                      type="submit"
+                      disabled={busy}
+                      className="gradient-primary shadow-primary h-11 w-full text-primary-foreground"
+                    >
+                      {busy ? "Sending OTP…" : "Send OTP"}
+                    </Button>
+                  </form>
+                ) : (
+                  <form
+                    onSubmit={async (event) => {
+                      event.preventDefault();
+                      setProblem(null);
+                      setFieldErrors({});
+
+                      const cleanCode = otp.trim();
+                      if (!/^\d{4,8}$/.test(cleanCode)) {
+                        setFieldErrors({ otp: "Enter the numeric verification code from your SMS." });
+                        return;
+                      }
+
+                      setBusy(true);
+                      try {
+                        const { error } = await verifyPhoneOtp(otpSentTo, cleanCode);
+                        if (error) {
+                          setProblem(readable(error.message, "phone"));
+                        }
+                      } catch (cause) {
+                        setProblem(
+                          cause instanceof Error
+                            ? `Verification failed: ${cause.message}`
+                            : "Could not verify the OTP. Please try again.",
+                        );
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="space-y-4"
+                    noValidate
+                  >
+                    <Alert className="border-primary/30 bg-primary/10 text-foreground">
+                      <AlertDescription className="text-xs leading-relaxed">
+                        Code sent to <strong>{otpSentTo}</strong>.
+                      </AlertDescription>
+                    </Alert>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="phone-otp" className="text-xs">
+                        6-digit SMS code
+                      </Label>
+                      <Input
+                        id="phone-otp"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        value={otp}
+                        onChange={(e) => setOtp(e.target.value)}
+                        placeholder="123456"
+                        className="h-11 font-mono tracking-widest"
+                        aria-invalid={Boolean(fieldErrors.otp)}
+                      />
+                      {fieldErrors.otp ? (
+                        <p className="text-xs text-destructive">{fieldErrors.otp}</p>
+                      ) : null}
+                    </div>
+                    <ProblemAlert problem={problem} />
+
+                    <Button
+                      type="submit"
+                      disabled={busy}
+                      className="gradient-primary shadow-primary h-11 w-full text-primary-foreground"
+                    >
+                      {busy ? "Verifying…" : "Verify & Sign in"}
+                    </Button>
+
+                    <div className="flex items-center justify-between text-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOtpSentTo(null);
+                          setOtp("");
+                          setProblem(null);
+                        }}
+                        className="text-muted-foreground hover:text-foreground hover:underline"
+                      >
+                        Change number
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setProblem(null);
+                          setBusy(true);
+                          const { error } = await sendPhoneOtp(otpSentTo);
+                          if (error) setProblem(readable(error.message, "phone"));
+                          setBusy(false);
+                        }}
+                        className="font-medium text-primary hover:underline"
+                      >
+                        Resend OTP
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </TabsContent>
+            </Tabs>
           </>
         )}
       </AuthCard>
