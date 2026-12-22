@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import type { MasteryRecord } from "@/lib/mastery";
@@ -373,5 +373,77 @@ export const useRefreshLearningState = () => {
     void queryClient.invalidateQueries({ queryKey: ["achievements"] });
     void queryClient.invalidateQueries({ queryKey: ["misconceptions"] });
     void queryClient.invalidateQueries({ queryKey: ["activity"] });
+    void queryClient.invalidateQueries({ queryKey: ["read-concepts"] });
   };
+};
+
+/** Concepts the signed-in user explicitly marked as read (`learning_sessions.activity = "lesson"`). */
+export const useReadConcepts = () => {
+  const { user } = useAuth();
+
+  return useQuery({
+    queryKey: ["read-concepts", user?.id],
+    enabled: Boolean(user),
+    staleTime: 30 * 1000,
+    queryFn: async (): Promise<Set<string>> => {
+      const { data, error } = await supabase
+        .from("learning_sessions")
+        .select("concept_id")
+        .eq("user_id", user!.id)
+        .eq("activity", "lesson")
+        .not("concept_id", "is", null);
+      if (error) throw error;
+      return new Set(
+        (data ?? [])
+          .map((row) => row.concept_id)
+          .filter((id): id is string => typeof id === "string"),
+      );
+    },
+  });
+};
+
+/** Toggle whether a concept is marked as read in `learning_sessions`. */
+export const useToggleConceptRead = () => {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ conceptId, read }: { conceptId: string; read: boolean }) => {
+      if (!user) throw new Error("Sign in to save reading progress.");
+
+      if (read) {
+        const { data: existing, error: lookupError } = await supabase
+          .from("learning_sessions")
+          .select("id")
+          .eq("user_id", user.id)
+          .eq("concept_id", conceptId)
+          .eq("activity", "lesson")
+          .limit(1);
+        if (lookupError) throw lookupError;
+
+        if (!existing?.length) {
+          const { error: insertError } = await supabase.from("learning_sessions").insert({
+            user_id: user.id,
+            concept_id: conceptId,
+            activity: "lesson",
+            ended_at: new Date().toISOString(),
+            duration_seconds: 0,
+          });
+          if (insertError) throw insertError;
+        }
+      } else {
+        const { error: deleteError } = await supabase
+          .from("learning_sessions")
+          .delete()
+          .eq("user_id", user.id)
+          .eq("concept_id", conceptId)
+          .eq("activity", "lesson");
+        if (deleteError) throw deleteError;
+      }
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["read-concepts", user?.id] });
+      void queryClient.invalidateQueries({ queryKey: ["activity"] });
+    },
+  });
 };

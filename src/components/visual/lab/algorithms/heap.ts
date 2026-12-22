@@ -199,8 +199,10 @@ export function heapExtractFrames(values: number[], kind: HeapKind, ctx: LabCont
 export function heapPeekFrames(values: number[], kind: HeapKind, ctx: LabContext): TreeFrame[] {
   const view = ensureHeap(ctx, values, kind);
   if (!view.arr.length) return [emptyTreeFrame("The heap is empty")];
+  const label = kind === "max" ? "maximum" : "minimum";
   return [
-    snap(view.arr, mark(0, C.done), `The ${kind === "max" ? "maximum" : "minimum"} is always at index 0: ${view.arr[0]}. Reading it is O(1) — no search needed.`, 0),
+    snap(view.arr, mark(0, C.inspect), `Inspect root index 0 in O(1) to find the ${label}.`, 0),
+    snap(view.arr, mark(0, C.done), `The ${label} is always at index 0: ${view.arr[0]}. Reading it is O(1) — no search needed.`, 0),
   ];
 }
 

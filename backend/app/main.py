@@ -16,6 +16,7 @@ from the `backend/` directory, with a `.env` alongside (see `.env.example`).
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -58,6 +59,11 @@ async def lifespan(app: FastAPI):
         logger.warning("HUGGINGFACE_API_KEY is not set: retrieval and ingest are unavailable.")
     if not settings.code_execution_enabled:
         logger.warning("Code execution is disabled: submissions cannot be graded.")
+    elif os.name == "nt":
+        logger.warning(
+            "Running on Windows: OS CPU/memory rlimits are unavailable for code execution. "
+            "Set CODE_EXECUTION_ENABLED=false outside disposable containers."
+        )
 
     try:
         yield
@@ -80,6 +86,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.origins,
+    allow_origin_regex=settings.allowed_origin_regex or None,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "apikey"],

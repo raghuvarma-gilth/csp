@@ -680,6 +680,73 @@ checkAvlBalance("avl/build", run("avl", "build"));
 checkAvlBalance("avl/insert", run("avl", "insert"));
 checkAvlBalance("avl/delete", run("avl", "delete"));
 
+/** Red-Black Tree: black root, no red-red edge, uniform black-height, BST order. */
+const checkRedBlackProperties = (label: string, frames: Frame[]) => {
+  const frame = lastOfType(frames, "tree");
+  if (!expect(`${label}: ends on a tree frame`, frame !== null) || !frame) return;
+
+  const children = childrenOf(frame);
+  const byId = new Map(frame.nodes.map((node) => [String(node.id), node]));
+  const root = rootOf(frame);
+  let problem: string | null = null;
+
+  if (!root) {
+    problem = "tree has no root";
+  } else {
+    const rootColor = frame.highlights?.[root.id];
+    if (rootColor !== "#111827" || root.badge !== "B") {
+      problem = `root ${String(root.value)} is ${String(rootColor)} / ${String(root.badge)}, expected black (#111827 / B)`;
+    }
+  }
+
+  for (const node of frame.nodes) {
+    if (node.ghost) continue;
+    const color = frame.highlights?.[node.id];
+    const validPair =
+      (color === "#dc2626" && node.badge === "R") || (color === "#111827" && node.badge === "B");
+    if (!validPair && node.id !== undefined) {
+      // rbt/search highlights found node in done green (#22c55e) — badge must still be R or B.
+      if (!(label === "rbt/search" && (node.badge === "R" || node.badge === "B"))) {
+        problem ??= `node ${String(node.value)} has colour=${String(color)} badge=${String(node.badge)}`;
+      }
+    }
+
+    if (node.badge === "R" && node.parentId !== null && node.parentId !== undefined) {
+      const parent = byId.get(String(node.parentId));
+      if (parent?.badge === "R") {
+        problem ??= `red node ${String(node.value)} has red parent ${String(parent.value)}`;
+      }
+    }
+  }
+
+  const measureBlackHeight = (node: TreeFrame["nodes"][number] | undefined): number => {
+    if (!node) return 1;
+    const kids = children.get(String(node.id)) ?? [];
+    if (kids.length > 2) {
+      problem ??= `node ${String(node.value)} has ${kids.length} children`;
+      return -1;
+    }
+    const leftBh = measureBlackHeight(kids[0]);
+    const rightBh = measureBlackHeight(kids[1]);
+    if (leftBh === -1 || rightBh === -1) return -1;
+    if (leftBh !== rightBh) {
+      problem ??= `black-height mismatch at ${String(node.value)}: left=${leftBh}, right=${rightBh}`;
+      return -1;
+    }
+    return leftBh + (node.badge === "B" ? 1 : 0);
+  };
+
+  if (root) measureBlackHeight(root);
+
+  expect(`${label}: satisfies all Red-Black invariants`, problem === null, problem ?? "");
+  const values = inOrderValues(frame);
+  expect(`${label}: maintains BST order`, isAscending(values), `in-order was [${values.join(", ")}]`);
+};
+
+checkRedBlackProperties("rbt/build", run("rbt", "build"));
+checkRedBlackProperties("rbt/insert", run("rbt", "insert"));
+checkRedBlackProperties("rbt/search", run("rbt", "search"));
+
 /** A parent dominates its children — the whole of the heap property. */
 {
   for (const opKey of ["build", "extract"]) {

@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: eduverse-api
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash
+      - key: GROK_API_KEY
+        sync: false
+      - key: GROK_MODEL
+        value: grok-3-mini-fast
+      - key: HUGGINGFACE_API_KEY
+        sync: false
+      - key: EMBEDDING_MODEL
+        value: sentence-transformers/all-MiniLM-L6-v2
+      - key: EMBEDDING_DIMENSIONS
+        value: "384"
+      - key: ALLOWED_ORIGINS
+        value: http://localhost:8080,http://localhost:5173
+      - key: ALLOWED_ORIGIN_REGEX
+        value: ^https://.*\.vercel\.app$
+      - key: REQUEST_TIMEOUT_SECONDS
+        value: "60"
+      - key: CODE_EXECUTION_ENABLED
+        value: "true"
+      - key: CODE_EXECUTION_TIMEOUT_SECONDS
+        value: "6"
+      - key: CODE_EXECUTION_MEMORY_MB
+        value: "256"

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { getJson } from "@/lib/api";
+import { apiTarget, getJson } from "@/lib/api";
 
 /**
  * What the server can actually do right now.
@@ -26,10 +26,27 @@ export interface ApiHealth {
   missingConfiguration: string[];
 }
 
+const EDGE_HEALTH: ApiHealth = {
+  status: "ok",
+  version: "edge",
+  features: {
+    database: true,
+    tutor: true,
+    quizzes: true,
+    diagnostic: true,
+    codeMentor: true,
+    codeExecution: true,
+    retrieval: true,
+  },
+  runnableLanguages: ["javascript"],
+  models: { chat: null, embeddings: null },
+  missingConfiguration: [],
+};
+
 export const useApiHealth = () =>
   useQuery<ApiHealth>({
-    queryKey: ["api-health"],
-    queryFn: () => getJson<ApiHealth>("health"),
+    queryKey: ["api-health", apiTarget],
+    queryFn: () => (apiTarget === "edge" ? Promise.resolve(EDGE_HEALTH) : getJson<ApiHealth>("health")),
     staleTime: 5 * 60 * 1000,
     retry: false,
   });

@@ -15,7 +15,21 @@ from ..config import settings
 from ..db import http_client
 from ..errors import NotConfigured, PublicError
 
-API_ROOT = "https://api.x.ai/v1"
+XAI_API_ROOT = "https://api.x.ai/v1"
+GROQ_API_ROOT = "https://api.groq.com/openai/v1"
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
+
+
+def _endpoint_and_model() -> tuple[str, str]:
+    """Support both xAI Grok keys (`xai-...`) and Groq keys (`gsk_...`)."""
+    if settings.grok_api_key.startswith("gsk_"):
+        model = (
+            DEFAULT_GROQ_MODEL
+            if settings.grok_model.startswith("grok-")
+            else settings.grok_model
+        )
+        return GROQ_API_ROOT, model
+    return XAI_API_ROOT, settings.grok_model
 
 
 class Part(TypedDict):
@@ -67,8 +81,10 @@ async def _call(
 ) -> dict[str, Any]:
     require_configured()
 
+    api_root, model = _endpoint_and_model()
+
     body: dict[str, Any] = {
-        "model": settings.grok_model,
+        "model": model,
         "messages": messages,
         "temperature": temperature,
         "max_tokens": max_tokens,
@@ -78,7 +94,7 @@ async def _call(
 
     try:
         response = await http_client().post(
-            f"{API_ROOT}/chat/completions",
+            f"{api_root}/chat/completions",
             headers={
                 "Authorization": f"Bearer {settings.grok_api_key}",
                 "Content-Type": "application/json",
@@ -163,17 +179,27 @@ async def generate_json(
     temperature: float = 0.2,
     max_output_tokens: int = 2048,
 ) -> Any:
-    """Structured output using json_schema response format."""
-    messages = _to_openai_messages(contents, system=system)
+    """Structured output using json_schema (xAI) or json_object (Groq)."""
+    is_groq = settings.grok_api_key.startswith("gsk_")
+    effective_system = system
+    if is_groq:
+        schema_note = (
+            "Return ONLY a valid JSON object matching this schema:\n"
+            + json.dumps(schema)
+        )
+        effective_system = f"{system}\n\n{schema_note}" if system else schema_note
+        response_format: dict[str, Any] = {"type": "json_object"}
+    else:
+        response_format = {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "structured_output",
+                "strict": True,
+                "schema": schema,
+            },
+        }
 
-    response_format: dict[str, Any] = {
-        "type": "json_schema",
-        "json_schema": {
-            "name": "structured_output",
-            "strict": True,
-            "schema": schema,
-        },
-    }
+    messages = _to_openai_messages(contents, system=effective_system)
 
     text = _extract_text(
         await _call(

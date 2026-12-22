@@ -261,6 +261,7 @@ export const ConceptCard = ({
   record,
   locked,
   lockedBy,
+  read,
 }: {
   slug: string;
   title: string;
@@ -270,6 +271,7 @@ export const ConceptCard = ({
   record?: MasteryRecord;
   locked?: boolean;
   lockedBy?: string[];
+  read?: boolean;
 }) => {
   const body = (
     <Card
@@ -281,9 +283,16 @@ export const ConceptCard = ({
       <CardContent className="flex h-full flex-col gap-3 p-4">
         <div className="flex items-start justify-between gap-2">
           <h3 className="text-sm font-semibold leading-snug">{title}</h3>
-          <Badge variant="outline" className="shrink-0 text-[10px]">
-            L{difficulty}
-          </Badge>
+          <div className="flex shrink-0 items-center gap-1">
+            {read ? (
+              <Badge variant="outline" className="border-success/40 bg-success/10 text-[10px] text-success">
+                Read
+              </Badge>
+            ) : null}
+            <Badge variant="outline" className="text-[10px]">
+              L{difficulty}
+            </Badge>
+          </div>
         </div>
         {summary ? (
           <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{summary}</p>

@@ -36,10 +36,13 @@ import {
   bstModule,
   fenwickModule,
   heapModule,
+  rbtModule,
   segmentModule,
   trieModule,
 } from "./modules/trees";
 import type { ModuleDef, OpDef, SidebarSection } from "./types";
+
+export type { ModuleDef, OpDef, SidebarSection };
 
 export const MODULES: Record<string, ModuleDef> = {
   /* Linear structures */
@@ -55,6 +58,7 @@ export const MODULES: Record<string, ModuleDef> = {
   binarytree: binaryTreeModule,
   bst: bstModule,
   avl: avlModule,
+  rbt: rbtModule,
   trie: trieModule,
   heap: heapModule,
   segment: segmentModule,
@@ -93,6 +97,7 @@ export const SECTIONS: SidebarSection[] = [
       "binarytree",
       "bst",
       "avl",
+      "rbt",
       "trie",
       "heap",
       "segment",

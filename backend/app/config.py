@@ -50,7 +50,7 @@ class Settings(BaseSettings):
 
     # --- AI providers -------------------------------------------------------
     gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
-    gemini_model: str = Field(default="gemini-2.0-flash", alias="GEMINI_MODEL")
+    gemini_model: str = Field(default="gemini-3.5-flash", alias="GEMINI_MODEL")
     grok_api_key: str = Field(default="", alias="GROK_API_KEY")
     grok_model: str = Field(default="grok-3-mini-fast", alias="GROK_MODEL")
     huggingface_api_key: str = Field(default="", alias="HUGGINGFACE_API_KEY")
@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     allowed_origins: str = Field(
         default="http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080",
         alias="ALLOWED_ORIGINS",
+    )
+    allowed_origin_regex: str = Field(
+        default=r"^https://.*\.vercel\.app$",
+        alias="ALLOWED_ORIGIN_REGEX",
     )
     request_timeout_seconds: float = Field(default=60.0, alias="REQUEST_TIMEOUT_SECONDS")
 

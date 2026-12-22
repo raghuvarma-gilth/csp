@@ -188,12 +188,29 @@ class RoleRequestBody(BaseModel):
     requestedRole: Literal["faculty", "research_expert", "industry_expert"]
     justification: str = Field(min_length=20, max_length=2000)
     institution: str | None = Field(default=None, max_length=200)
+    designation: str | None = Field(default=None, max_length=160)
 
 
 class ReviewRequest(BaseModel):
     requestId: str
     decision: Literal["approved", "rejected"]
     note: str | None = Field(default=None, max_length=2000)
+
+
+class RevokeRequest(BaseModel):
+    requestId: str
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class BlockUserRequest(BaseModel):
+    userId: str
+    durationValue: int = Field(ge=1, le=525600)
+    durationUnit: Literal["minutes", "hours", "days"] = "hours"
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class UnblockUserRequest(BaseModel):
+    userId: str
 
 
 def now_iso() -> str:
@@ -377,12 +394,28 @@ async def transition_content(payload: TransitionRequest, user: CurrentUserDep) -
             )
 
     values: dict[str, Any] = {"status": payload.to, "updated_at": now_iso()}
-    if payload.kind in REVIEWED_KINDS and (is_review or payload.to == "draft"):
-        values |= {
-            "reviewed_by": user.id,
-            "reviewed_at": now_iso(),
-            "review_note": payload.note,
-        }
+    if payload.kind in REVIEWED_KINDS:
+        if is_review:
+            values |= {
+                "reviewed_by": user.id,
+                "reviewed_at": now_iso(),
+                "review_note": payload.note,
+            }
+        elif payload.to == "draft":
+            if item["created_by"] == user.id:
+                # An author returning their own item to draft (e.g. un-archiving)
+                # clears prior review stamps and must not stamp self-review.
+                values |= {
+                    "reviewed_by": None,
+                    "reviewed_at": None,
+                    "review_note": None,
+                }
+            else:
+                values |= {
+                    "reviewed_by": user.id,
+                    "reviewed_at": now_iso(),
+                    "review_note": payload.note,
+                }
 
     await db.update(table, values, filters={"id": payload.id})
 
@@ -398,7 +431,7 @@ async def transition_content(payload: TransitionRequest, user: CurrentUserDep) -
 @router.get("/content-overview")
 async def content_overview(user: CurrentUserDep) -> dict[str, Any]:
     """Counts by status, from the database. Nothing here is estimated."""
-    held = await require_role(user, "faculty", "research_expert")
+    held = await require_role(user, "faculty", "research_expert", "industry_expert")
     db = admin_db()
 
     counts: dict[str, dict[str, int]] = {}
@@ -448,20 +481,20 @@ async def content_overview(user: CurrentUserDep) -> dict[str, Any]:
 async def my_role_requests(user: CurrentUserDep) -> dict[str, Any]:
     rows = await user.db().select(
         "role_requests",
-        "id, requested_role, justification, institution, status, review_note, created_at, "
-        "reviewed_at",
+        "id, requested_role, justification, institution, designation, applicant_name, "
+        "applicant_email, request_details, status, review_note, created_at, reviewed_at",
         filters={"user_id": user.id},
         order="created_at.desc",
         limit=20,
     )
-    return {"requests": rows, "roles": sorted(await roles_of(user.id))}
+    return {"requests": rows, "roles": sorted(await roles_of(user.id, db=user.db()))}
 
 
 @router.post("/role-requests")
 async def submit_role_request(payload: RoleRequestBody, user: CurrentUserDep) -> dict[str, Any]:
-    db = admin_db()
+    db = user.db()
 
-    held = await roles_of(user.id)
+    held = await roles_of(user.id, db=db)
     if payload.requestedRole in held:
         raise PublicError(
             f"You already have the {payload.requestedRole.replace('_', ' ')} role.",
@@ -477,13 +510,33 @@ async def submit_role_request(payload: RoleRequestBody, user: CurrentUserDep) ->
             "You already have a request waiting for review.", status=409, code="already_pending"
         )
 
+    profile = await db.maybe_single("profiles", "display_name", filters={"user_id": user.id})
+    clean_institution = (payload.institution or "").strip() or None
+    clean_designation = (payload.designation or "").strip() or None
+    clean_justification = payload.justification.strip()
+    applicant_name = (profile or {}).get("display_name") or (
+        user.email.split("@")[0] if user.email else None
+    )
+
     created = await db.insert_one(
         "role_requests",
         {
             "user_id": user.id,
             "requested_role": payload.requestedRole,
-            "justification": payload.justification.strip(),
-            "institution": (payload.institution or "").strip() or None,
+            "justification": clean_justification,
+            "institution": clean_institution,
+            "designation": clean_designation,
+            "applicant_name": applicant_name,
+            "applicant_email": user.email,
+            "request_details": {
+                "source": "request_access_form",
+                "requestedRole": payload.requestedRole,
+                "fullName": applicant_name,
+                "email": user.email,
+                "institution": clean_institution,
+                "designation": clean_designation,
+                "justification": clean_justification,
+            },
         },
     )
     return {
@@ -498,35 +551,69 @@ async def submit_role_request(payload: RoleRequestBody, user: CurrentUserDep) ->
 
 @router.get("/role-requests")
 async def list_role_requests(user: AdminDep, status: str = "pending") -> dict[str, Any]:
-    db = admin_db()
+    db = user.db()
     rows = await db.select(
         "role_requests",
-        "id, user_id, requested_role, justification, institution, status, review_note, "
-        "created_at, reviewed_at",
+        "id, user_id, requested_role, justification, institution, designation, "
+        "applicant_name, applicant_email, request_details, status, reviewed_by, "
+        "review_note, created_at, reviewed_at",
         filters={"status": status},
         order="created_at.asc",
         limit=100,
     )
 
-    profiles = (
-        await db.select(
-            "profiles",
-            "user_id, display_name",
-            filters={"user_id": ("in", [row["user_id"] for row in rows])},
-        )
-        if rows
-        else []
-    )
-    names = {profile["user_id"]: profile["display_name"] for profile in profiles}
+    view_rows: dict[str, dict[str, Any]] = {}
+    if rows:
+        try:
+            enriched = await admin_db().select(
+                "role_requests_with_users",
+                "id, display_name, email, reviewer_name",
+                filters={"id": ("in", [row["id"] for row in rows])},
+            )
+            view_rows = {item["id"]: item for item in enriched}
+        except PublicError:
+            view_rows = {}
 
-    return {
-        "requests": [{**row, "displayName": names.get(row["user_id"])} for row in rows],
-    }
+    profiles: list[dict[str, Any]] = []
+    if rows:
+        try:
+            profiles = await db.select(
+                "profiles",
+                "user_id, display_name, institution, blocked_until, blocked_reason",
+                filters={"user_id": ("in", [row["user_id"] for row in rows])},
+            )
+        except PublicError:
+            profiles = await db.select(
+                "profiles",
+                "user_id, display_name, institution",
+                filters={"user_id": ("in", [row["user_id"] for row in rows])},
+            )
+    profile_by_user = {profile["user_id"]: profile for profile in profiles}
+
+    result = []
+    for row in rows:
+        extra = view_rows.get(row["id"], {})
+        prof = profile_by_user.get(row["user_id"], {})
+        result.append(
+            {
+                **row,
+                "displayName": row.get("applicant_name")
+                or extra.get("display_name")
+                or prof.get("display_name"),
+                "email": row.get("applicant_email") or extra.get("email"),
+                "institution": row.get("institution") or prof.get("institution"),
+                "reviewerName": extra.get("reviewer_name"),
+                "blockedUntil": prof.get("blocked_until"),
+                "blockedReason": prof.get("blocked_reason"),
+            }
+        )
+
+    return {"requests": result}
 
 
 @router.post("/role-requests/review")
 async def review_role_request(payload: ReviewRequest, user: AdminDep) -> dict[str, Any]:
-    db = admin_db()
+    db = user.db()
 
     request = await db.maybe_single(
         "role_requests",
@@ -544,25 +631,13 @@ async def review_role_request(payload: ReviewRequest, user: AdminDep) -> dict[st
             "You cannot review your own role request.", status=403, code="self_review"
         )
 
-    if payload.decision == "approved":
-        # The grant itself — the one place a non-student role is ever written.
-        await db.upsert(
-            "user_roles",
-            {"user_id": request["user_id"], "role": request["requested_role"]},
-            on_conflict="user_id,role",
-            returning="minimal",
-        )
-
-    await db.update(
-        "role_requests",
+    await db.rpc(
+        "review_role_request",
         {
-            "status": payload.decision,
-            "reviewed_by": user.id,
-            "reviewed_at": now_iso(),
-            "review_note": payload.note,
-            "updated_at": now_iso(),
+            "_request_id": payload.requestId,
+            "_approve": payload.decision == "approved",
+            "_note": payload.note,
         },
-        filters={"id": request["id"]},
     )
 
     return {
@@ -573,25 +648,146 @@ async def review_role_request(payload: ReviewRequest, user: AdminDep) -> dict[st
     }
 
 
+@router.post("/role-requests/revoke")
+async def revoke_role_request(payload: RevokeRequest, user: AdminDep) -> dict[str, Any]:
+    db = user.db()
+
+    request = await db.maybe_single(
+        "role_requests",
+        "id, user_id, requested_role, status",
+        filters={"id": payload.requestId},
+    )
+    if not request:
+        raise PublicError("That request was not found.", status=404, code="not_found")
+    if request["user_id"] == user.id:
+        raise PublicError(
+            "You cannot revoke your own role request.", status=403, code="self_review"
+        )
+    if request["status"] != "approved":
+        raise PublicError(
+            "Only approved requests can be rejected or revoked.", status=409, code="not_approved"
+        )
+
+    try:
+        await db.rpc(
+            "revoke_role_request",
+            {"_request_id": payload.requestId, "_note": payload.note},
+        )
+    except PublicError:
+        # Fallback if migration 20261020120600 RPC is not yet pushed on remote DB.
+        srv = admin_db()
+        await srv.delete(
+            "user_roles",
+            filters={"user_id": request["user_id"], "role": request["requested_role"]},
+        )
+        await srv.update(
+            "role_requests",
+            {
+                "status": "rejected",
+                "reviewed_by": user.id,
+                "reviewed_at": now_iso(),
+                "review_note": payload.note,
+                "updated_at": now_iso(),
+            },
+            filters={"id": payload.requestId},
+        )
+
+    return {
+        "id": request["id"],
+        "userId": request["user_id"],
+        "role": request["requested_role"],
+        "decision": "rejected",
+    }
+
+
+@router.post("/admin/users/block")
+async def block_user(payload: BlockUserRequest, user: AdminDep) -> dict[str, Any]:
+    if payload.userId == user.id:
+        raise PublicError("You cannot block your own account.", status=403, code="self_block")
+
+    target_roles = await roles_of(payload.userId, db=user.db())
+    if "admin" in target_roles:
+        raise PublicError(
+            "Administrator accounts cannot be blocked from this portal.",
+            status=403,
+            code="cannot_block_admin",
+        )
+
+    multiplier = {"minutes": 1, "hours": 60, "days": 1440}[payload.durationUnit]
+    minutes = min(payload.durationValue * multiplier, 525600)
+
+    blocked_until = await user.db().rpc(
+        "set_user_block",
+        {
+            "_target_user_id": payload.userId,
+            "_minutes": minutes,
+            "_reason": (payload.reason or "").strip() or None,
+        },
+    )
+
+    return {
+        "userId": payload.userId,
+        "blockedUntil": blocked_until,
+        "minutes": minutes,
+    }
+
+
+@router.post("/admin/users/unblock")
+async def unblock_user(payload: UnblockUserRequest, user: AdminDep) -> dict[str, Any]:
+    await user.db().rpc(
+        "set_user_block",
+        {"_target_user_id": payload.userId, "_minutes": 0, "_reason": None},
+    )
+    return {"userId": payload.userId, "blockedUntil": None}
+
+
 @router.get("/admin/users")
 async def list_users(user: AdminDep) -> dict[str, Any]:
     """Who holds what. Read from `user_roles`, which is the authoritative record."""
-    db = admin_db()
+    db = user.db()
     roles = await db.select("user_roles", "user_id, role, created_at", order="created_at.desc")
-    profiles = await db.select("profiles", "user_id, display_name, created_at")
+    try:
+        profiles = await db.select(
+            "profiles", "user_id, display_name, institution, blocked_until, blocked_reason, created_at"
+        )
+    except PublicError:
+        profiles = await db.select("profiles", "user_id, display_name, institution, created_at")
+    pending_reqs = await db.select(
+        "role_requests",
+        "user_id, requested_role, applicant_email",
+        filters={"status": "pending"},
+    )
+    pending_by_user = {req["user_id"]: req for req in pending_reqs}
 
     by_user: dict[str, dict[str, Any]] = {}
     for profile in profiles:
+        pending = pending_by_user.get(profile["user_id"])
         by_user[profile["user_id"]] = {
             "userId": profile["user_id"],
             "displayName": profile["display_name"],
+            "institution": profile.get("institution"),
+            "email": pending.get("applicant_email") if pending else None,
+            "pendingRole": pending.get("requested_role") if pending else None,
+            "blockedUntil": profile.get("blocked_until"),
+            "blockedReason": profile.get("blocked_reason"),
             "joinedAt": profile["created_at"],
             "roles": [],
         }
     for row in roles:
+        pending = pending_by_user.get(row["user_id"])
         entry = by_user.setdefault(
             row["user_id"],
-            {"userId": row["user_id"], "displayName": None, "joinedAt": None, "roles": []},
+            {
+                "userId": row["user_id"],
+                "displayName": None,
+                "institution": None,
+                "email": pending.get("applicant_email") if pending else None,
+                "pendingRole": pending.get("requested_role") if pending else None,
+                "blockedUntil": None,
+                "blockedReason": None,
+                "joinedAt": None,
+                "roles": [],
+            },
         )
         entry["roles"].append(row["role"])
 

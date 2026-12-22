@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
+  CheckCircle2,
   Clock,
   Code2,
   GraduationCap,
@@ -17,7 +18,13 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { useConcept, useCurriculum, useMastery } from "@/hooks/useLearning";
+import {
+  useConcept,
+  useCurriculum,
+  useMastery,
+  useReadConcepts,
+  useToggleConceptRead,
+} from "@/hooks/useLearning";
 import { MasteryBar } from "@/components/learning/primitives";
 import { Markdown, extractHeadings } from "@/components/learning/Markdown";
 import { moduleArt } from "@/components/learning/moduleArt";
@@ -57,6 +64,8 @@ const ConceptPage = () => {
   const query = useConcept(conceptSlug);
   const mastery = useMastery();
   const curriculum = useCurriculum();
+  const readConcepts = useReadConcepts();
+  const toggleRead = useToggleConceptRead();
 
   const concept = query.data?.concept;
 
@@ -99,6 +108,7 @@ const ConceptPage = () => {
 
   const { objectives, prerequisites, problems } = query.data;
   const record = mastery.data?.get(concept.id);
+  const isRead = readConcepts.data?.has(concept.id) ?? false;
   const measured = (record?.attempts ?? 0) > 0;
   const risk = record ? decayRisk(record.peak_mastery, record.mastery, record.last_practiced_at) : 0;
 
@@ -172,6 +182,12 @@ const ConceptPage = () => {
                 <Clock className="h-3 w-3" aria-hidden />
                 {concept.estimated_minutes} min read
               </span>
+              {isRead ? (
+                <Badge variant="outline" className="border-success/40 bg-success/10 text-[10px] text-success">
+                  <CheckCircle2 className="mr-1 h-3 w-3" aria-hidden />
+                  Read
+                </Badge>
+              ) : null}
             </div>
           </header>
 
@@ -216,6 +232,16 @@ const ConceptPage = () => {
                 Practise this concept
                 <ArrowRight className="ml-2 h-4 w-4" aria-hidden />
               </Link>
+            </Button>
+            <Button
+              type="button"
+              variant={isRead ? "secondary" : "outline"}
+              disabled={toggleRead.isPending}
+              onClick={() => toggleRead.mutate({ conceptId: concept.id, read: !isRead })}
+              className={cn(isRead && "border border-success/40 bg-success/10 text-success hover:bg-success/15")}
+            >
+              <CheckCircle2 className="mr-2 h-4 w-4" aria-hidden />
+              {toggleRead.isPending ? "Saving…" : isRead ? "Marked as read" : "Mark as read"}
             </Button>
             <Button asChild variant="outline">
               <Link to={`/tutor?concept=${concept.id}`}>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Search, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { MODULES, SECTIONS, firstOpKey } from "./registry";
 import { LabScene, webglAvailable } from "./scene";
 import { createLabContext, type Frame, type OpDef, type ParamDef, type ParamValues } from "./types";
-import { SPEED_MAX, SPEED_MIN, SPEED_STEP, useLabPlayer } from "./useLabPlayer";
+import { useLabPlayer } from "./useLabPlayer";
 
 /**
  * The 3-D algorithm lab.
@@ -24,8 +24,8 @@ import { SPEED_MAX, SPEED_MIN, SPEED_STEP, useLabPlayer } from "./useLabPlayer";
  * **The narration is DOM, not canvas.** The step description, the pseudocode and
  * the complexity table are real elements in an `aria-live` region. A `<canvas>`
  * is completely opaque to a screen reader, so if the explanation lived inside it
- * this screen would teach nothing to anyone using one. Keyboard control (arrows
- * step, space plays) comes from `useLabPlayer` for the same reason.
+ * this screen would teach nothing to anyone using one. Keyboard control (left
+ * and right arrows step) comes from `useLabPlayer` for the same reason.
  *
  * **WebGL is checked, not assumed.** This is now the only visualiser in the app,
  * so a machine that cannot give us a context gets a real explanation and a link
@@ -42,7 +42,7 @@ export interface DsaLabProps {
   values?: string;
   /** Overrides for the operation's default parameters. */
   params?: ParamValues;
-  /** Lesson embeds hide the module list and link out to the full lab instead. */
+  /** Lesson embeds hide the topic search and link out to the full lab instead. */
   showModulePicker?: boolean;
 }
 
@@ -172,6 +172,40 @@ const DsaLab = ({
 
   const op: OpDef | null = module.ops[opKey] ?? null;
 
+  /**
+   * Topic search, which replaced the sidebar.
+   *
+   * The sidebar listed all twenty-two modules permanently, which cost a column
+   * of width on every screen to solve a problem you have once — picking a
+   * topic. A search box does the same job in one line and matches on operation
+   * names too, so "dijkstra" finds the graph module even though no module is
+   * called that.
+   *
+   * Results only appear while there is a query. An always-visible result list
+   * would be the sidebar again, in a different place.
+   */
+  const [topicQuery, setTopicQuery] = useState("");
+
+  const topicMatches = useMemo(() => {
+    const needle = topicQuery.trim().toLowerCase();
+    if (!needle) return [];
+
+    return SECTIONS.flatMap((section) =>
+      section.keys
+        .filter((key) => MODULES[key])
+        .filter((key) => {
+          const candidate = MODULES[key];
+          if (candidate.label.toLowerCase().includes(needle)) return true;
+          if (section.label.toLowerCase().includes(needle)) return true;
+          /* Operation names are what people actually search for. */
+          return Object.values(candidate.ops).some((entry) =>
+            entry.label.toLowerCase().includes(needle),
+          );
+        })
+        .map((key) => ({ key, section: section.label })),
+    );
+  }, [topicQuery]);
+
   const [valuesText, setValuesText] = useState(() => initialValues ?? module.sample ?? "");
   const [valuesDraft, setValuesDraft] = useState(valuesText);
   const [params, setParams] = useState<ParamValues>(() => ({
@@ -228,15 +262,59 @@ const DsaLab = ({
     }
   }, [module, op, params, valuesText]);
 
-  const player = useLabPlayer(frames, reducedMotion);
+  const player = useLabPlayer(frames);
 
   /* -------------------------------------------------------------------- */
   /* Scene lifecycle                                                      */
   /* -------------------------------------------------------------------- */
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<LabScene | null>(null);
   const [sceneError, setSceneError] = useState<unknown>(null);
+  const [isFullView, setIsFullView] = useState(false);
+
+  const exitFullView = useCallback(() => {
+    setIsFullView(false);
+    if (typeof document !== "undefined" && document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    }
+  }, []);
+
+  const toggleFullView = useCallback(() => {
+    if (isFullView) {
+      exitFullView();
+      return;
+    }
+    setIsFullView(true);
+    const target = stageRef.current;
+    if (target && typeof target.requestFullscreen === "function" && !document.fullscreenElement) {
+      void target.requestFullscreen().catch(() => {
+        /* Fallback full-viewport CSS still keeps full view active when Fullscreen API is unavailable. */
+      });
+    }
+  }, [exitFullView, isFullView]);
+
+  useEffect(() => {
+    if (!isFullView) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") exitFullView();
+    };
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) setIsFullView(false);
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+    };
+  }, [exitFullView, isFullView]);
 
   useEffect(() => {
     if (!webgl || !canvasRef.current) return;
@@ -302,41 +380,61 @@ const DsaLab = ({
   const activeLine = codeLine >= 0 && codeLine < pseudocode.length ? codeLine : -1;
 
   return (
-    <div className={cn("grid gap-4", showModulePicker && "lg:grid-cols-[14rem_minmax(0,1fr)]")}>
+    <div className="space-y-4">
       {showModulePicker ? (
-        <aside className="rounded-xl border border-border/60 bg-card/40 p-2 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
-          {SECTIONS.map((section) => (
-            <div key={section.label} className="mb-3 last:mb-0">
-              <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                {section.label}
-              </p>
-              <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1">
-                {section.keys
-                  .filter((key) => MODULES[key])
-                  .map((key) => (
+        <Card className="surface-card">
+          <CardContent className="space-y-2 p-3">
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                type="search"
+                value={topicQuery}
+                onChange={(event) => setTopicQuery(event.target.value)}
+                placeholder="Search all topics — array, binary search tree, dijkstra, knapsack…"
+                aria-label="Search topics"
+                className="h-10 pl-10"
+              />
+            </div>
+
+            {topicQuery.trim() ? (
+              topicMatches.length === 0 ? (
+                <p className="px-1 text-xs text-muted-foreground">
+                  No topic matches “{topicQuery.trim()}”. Try “tree”, “sort”, “graph” or “hash”.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {topicMatches.map(({ key, section }) => (
                     <button
                       key={key}
                       type="button"
-                      onClick={() => selectModule(key)}
+                      onClick={() => {
+                        selectModule(key);
+                        setTopicQuery("");
+                      }}
                       aria-current={key === moduleKey}
                       className={cn(
-                        "flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-medium transition-colors",
+                        "flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left text-xs font-medium transition-colors",
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                         key === moduleKey
-                          ? "bg-primary/15 text-foreground"
-                          : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                          ? "border-primary/40 bg-primary/15 text-foreground"
+                          : "border-border/60 text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                       )}
                     >
                       <span aria-hidden className="text-sm leading-none">
                         {MODULES[key].icon}
                       </span>
-                      <span className="truncate">{MODULES[key].label}</span>
+                      <span>{MODULES[key].label}</span>
+                      <span className="text-[10px] text-muted-foreground/70">{section}</span>
                     </button>
                   ))}
-              </div>
-            </div>
-          ))}
-        </aside>
+                </div>
+              )
+            ) : null}
+          </CardContent>
+        </Card>
       ) : null}
 
       <div className="min-w-0 space-y-4">
@@ -427,10 +525,35 @@ const DsaLab = ({
         ) : null}
 
         {/* Canvas + narration */}
-        <Card className="surface-card overflow-hidden">
-          <CardContent className="p-0">
-            <div className="relative h-[clamp(18rem,50vh,32rem)] w-full bg-[#020617]">
+        <Card
+          ref={stageRef}
+          className={cn(
+            "surface-card overflow-hidden",
+            isFullView && "!mt-0 fixed inset-0 z-50 flex flex-col rounded-none border-0 bg-card",
+          )}
+        >
+          <CardContent className={cn("p-0", isFullView && "flex min-h-0 flex-1 flex-col")}>
+            <div
+              className={cn(
+                "relative w-full bg-[#020617]",
+                isFullView ? "min-h-0 flex-1" : "h-[clamp(18rem,50vh,32rem)]",
+              )}
+            >
               <canvas ref={canvasRef} className="block h-full w-full" aria-hidden />
+
+              {isFullView ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon"
+                  className="absolute right-3 top-3 h-8 w-8 bg-background/80 backdrop-blur-sm hover:bg-background"
+                  onClick={exitFullView}
+                  aria-label="Exit full view"
+                  title="Exit full view (Esc)"
+                >
+                  <X className="h-4 w-4" aria-hidden />
+                </Button>
+              ) : null}
 
               {contextLost ? (
                 <div className="absolute inset-0 grid place-items-center bg-background/90 p-4">
@@ -442,36 +565,23 @@ const DsaLab = ({
               ) : null}
             </div>
 
-            {/* Controls */}
+            {/* Controls — stepping only. There is no autoplay and no delay
+                setting: the narration below is the lesson, and a timer moving
+                the picture while it is being read was working against it. */}
             <div className="space-y-3 border-t border-border/60 p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <Button
-                  size="icon"
                   variant="outline"
                   onClick={player.prev}
                   disabled={player.index === 0}
                   aria-label="Previous step"
                 >
-                  <ChevronLeft className="h-4 w-4" aria-hidden />
+                  <ChevronLeft className="mr-1 h-4 w-4" aria-hidden />
+                  Previous
                 </Button>
-                <Button size="icon" onClick={player.toggle} aria-label={player.playing ? "Pause" : "Play"}>
-                  {player.playing ? (
-                    <Pause className="h-4 w-4" aria-hidden />
-                  ) : (
-                    <Play className="h-4 w-4" aria-hidden />
-                  )}
-                </Button>
-                <Button
-                  size="icon"
-                  variant="outline"
-                  onClick={player.next}
-                  disabled={player.atEnd}
-                  aria-label="Next step"
-                >
-                  <ChevronRight className="h-4 w-4" aria-hidden />
-                </Button>
-                <Button size="icon" variant="ghost" onClick={player.restart} aria-label="Restart">
-                  <RotateCcw className="h-4 w-4" aria-hidden />
+                <Button onClick={player.next} disabled={player.atEnd} aria-label="Next step">
+                  Next
+                  <ChevronRight className="ml-1 h-4 w-4" aria-hidden />
                 </Button>
 
                 <span className="ml-1 font-mono text-xs tabular-nums text-muted-foreground">
@@ -487,20 +597,28 @@ const DsaLab = ({
                   >
                     Reset view
                   </Button>
-                  <span className="hidden text-xs text-muted-foreground sm:inline">Delay</span>
-                  <div className="w-20">
-                    <Slider
-                      value={[player.speedMs]}
-                      onValueChange={([value]) => player.setSpeedMs(value)}
-                      min={SPEED_MIN}
-                      max={SPEED_MAX}
-                      step={SPEED_STEP}
-                      aria-label="Step delay in milliseconds"
-                    />
-                  </div>
-                  <span className="w-12 font-mono text-xs tabular-nums text-muted-foreground">
-                    {player.speedMs}ms
-                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs"
+                    onClick={toggleFullView}
+                    aria-pressed={isFullView}
+                    aria-label={isFullView ? "Exit full view" : "Enter full view"}
+                    title={isFullView ? "Exit full view (Esc)" : "Full view"}
+                  >
+                    {isFullView ? (
+                      <>
+                        <Minimize2 className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                        Exit
+                      </>
+                    ) : (
+                      <>
+                        <Maximize2 className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                        Full view
+                      </>
+                    )}
+                  </Button>
                 </div>
               </div>
 
@@ -529,7 +647,7 @@ const DsaLab = ({
               </div>
 
               <p className="text-[11px] text-muted-foreground">
-                Arrow keys step, space plays. Drag to orbit, scroll to zoom.
+                Left and right arrow keys step. Drag to orbit, scroll to zoom.
               </p>
             </div>
           </CardContent>
@@ -584,7 +702,7 @@ const DsaLab = ({
 
               {reducedMotion ? (
                 <Badge variant="outline" className="mt-3 text-[10px]">
-                  Reduced motion on — autoplay and orbit are off
+                  Reduced motion on — camera orbit is off
                 </Badge>
               ) : null}
             </CardContent>

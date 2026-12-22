@@ -4,7 +4,7 @@
  * Pure: no three.js, no DOM. Every function returns the frames for one run.
  */
 
-import { mark, pointer, rangeHighlight, snapshot } from "../frames";
+import { clampIndex, mark, pointer, rangeHighlight, snapshot } from "../frames";
 import { C, type ArrayFrame, type ArrayPointer } from "../types";
 
 /* -------------------------------------------------------------------------- */
@@ -13,25 +13,35 @@ import { C, type ArrayFrame, type ArrayPointer } from "../types";
 
 export function accessFrames(values: number[], index: number): ArrayFrame[] {
   if (!values.length) return [snapshot(values, {}, [], "Array is empty", 0)];
+  const i = clampIndex(index, values.length - 1);
   return [
     snapshot(
       values,
-      mark(index, C.inspect),
-      [pointer(index, "i", C.inspect)],
-      `arr[${index}] = ${values[index]} — reached in one step, whatever the index, because the address is computed rather than searched for`,
-      0,
+      mark(i, C.inspect),
+      [pointer(i, "i", C.inspect)],
+      `Compute address directly: base + ${i} × elementSize — O(1) offset calculation`,
+      1,
+    ),
+    snapshot(
+      values,
+      mark(i, C.done),
+      [pointer(i, "i", C.done)],
+      `arr[${i}] = ${values[i]} — reached in one step, whatever the index, because the address is computed rather than searched for`,
+      2,
     ),
   ];
 }
 
 export function updateFrames(values: number[], index: number, value: number): ArrayFrame[] {
+  if (!values.length) return [snapshot(values, {}, [], "Array is empty", 0)];
+  const i = clampIndex(index, values.length - 1);
   const before = values.slice();
   const frames = [
-    snapshot(before, mark(index, C.inspect), [], `Before update: arr[${index}] = ${before[index]}`, 0),
+    snapshot(before, mark(i, C.inspect), [pointer(i, "i", C.inspect)], `Before update: arr[${i}] = ${before[i]}`, 0),
   ];
   const after = values.slice();
-  after[index] = value;
-  frames.push(snapshot(after, mark(index, C.done), [], `After update: arr[${index}] = ${value}`, 1));
+  after[i] = value;
+  frames.push(snapshot(after, mark(i, C.done), [pointer(i, "i", C.done)], `After update: arr[${i}] = ${value}`, 1));
   return frames;
 }
 

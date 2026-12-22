@@ -100,8 +100,21 @@ const callPython = async <T>(
   return (await response.json()) as T;
 };
 
+const EDGE_ROUTE: Record<string, { fn: string; action: string }> = {
+  "code-hint": { fn: "code-grade", action: "hint" },
+  "code-mentor": { fn: "code-grade", action: "mentor" },
+  "code-run": { fn: "code-grade", action: "run" },
+  "diagnostic/start": { fn: "diagnostic", action: "start" },
+  "diagnostic/answer": { fn: "diagnostic", action: "answer" },
+  "diagnostic/abandon": { fn: "diagnostic", action: "abandon" },
+};
+
 const callEdge = async <T>(name: string, body: Record<string, unknown>): Promise<T> => {
-  const { data, error } = await supabase.functions.invoke(name, { body });
+  const mapped = EDGE_ROUTE[name];
+  const fnName = mapped ? mapped.fn : name;
+  const payload = mapped ? { ...body, action: mapped.action } : body;
+
+  const { data, error } = await supabase.functions.invoke(fnName, { body: payload });
 
   if (error) {
     // supabase-js hides the response body behind error.context.

@@ -256,6 +256,7 @@ async def aiva_chat(payload: ChatRequest, user: CurrentUserDep) -> dict[str, Any
                 "role": "user",
                 "content": message,
                 "grounded": False,
+                "sources": [],
             },
             {
                 "conversation_id": conversation_id,

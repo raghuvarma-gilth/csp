@@ -10,8 +10,20 @@ import { PublicError } from "./http.ts";
  * swap providers transparently.
  */
 
-const MODEL = Deno.env.get("GROK_MODEL") ?? "grok-3-mini-fast";
-const ENDPOINT = "https://api.x.ai/v1/chat/completions";
+const CONFIGURED_MODEL = Deno.env.get("GROK_MODEL") ?? "grok-3-mini-fast";
+const XAI_ENDPOINT = "https://api.x.ai/v1/chat/completions";
+const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
+const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
+
+const endpointAndModel = (key: string): { endpoint: string; model: string } => {
+  if (key.startsWith("gsk_")) {
+    return {
+      endpoint: GROQ_ENDPOINT,
+      model: CONFIGURED_MODEL.startsWith("grok-") ? DEFAULT_GROQ_MODEL : CONFIGURED_MODEL,
+    };
+  }
+  return { endpoint: XAI_ENDPOINT, model: CONFIGURED_MODEL };
+};
 
 export interface GrokTurn {
   role: "user" | "assistant";
@@ -48,8 +60,16 @@ export const generate = async ({
   maxOutputTokens = 1400,
   responseSchema,
 }: GenerateOptions): Promise<string> => {
+  const key = apiKey();
+  const { endpoint, model } = endpointAndModel(key);
+  const isGroq = key.startsWith("gsk_");
+  const effectiveSystem =
+    responseSchema && isGroq
+      ? `${system}\n\nReturn ONLY a valid JSON object matching this schema:\n${JSON.stringify(responseSchema)}`
+      : system;
+
   const messages: Array<{ role: string; content: string }> = [
-    { role: "system", content: system },
+    { role: "system", content: effectiveSystem },
     ...turns.map((turn) => ({
       role: turn.role,
       content: turn.content,
@@ -57,30 +77,32 @@ export const generate = async ({
   ];
 
   const body: Record<string, unknown> = {
-    model: MODEL,
+    model,
     messages,
     temperature,
     max_tokens: maxOutputTokens,
   };
 
   if (responseSchema) {
-    body.response_format = {
-      type: "json_schema",
-      json_schema: {
-        name: "structured_output",
-        strict: true,
-        schema: responseSchema,
-      },
-    };
+    body.response_format = isGroq
+      ? { type: "json_object" }
+      : {
+          type: "json_schema",
+          json_schema: {
+            name: "structured_output",
+            strict: true,
+            schema: responseSchema,
+          },
+        };
   }
 
   let response: Response;
   try {
-    response = await fetch(ENDPOINT, {
+    response = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey()}`,
+        Authorization: `Bearer ${key}`,
       },
       body: JSON.stringify(body),
     });

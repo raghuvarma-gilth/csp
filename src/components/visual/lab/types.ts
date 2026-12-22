@@ -292,6 +292,7 @@ export type ParamValues = Record<string, number | string>;
 export interface LabContext {
   bst: unknown;
   avl: unknown;
+  rbt: unknown;
   trie: unknown;
   heap: number[];
   heapKind: "max" | "min";
@@ -305,6 +306,7 @@ export interface LabContext {
 export const createLabContext = (): LabContext => ({
   bst: null,
   avl: null,
+  rbt: null,
   trie: null,
   heap: [],
   heapKind: "max",

@@ -11,6 +11,7 @@ import * as avl from "../algorithms/avl";
 import * as binarytree from "../algorithms/binarytree";
 import * as bst from "../algorithms/bst";
 import * as heap from "../algorithms/heap";
+import * as rbt from "../algorithms/rbt";
 import * as segment from "../algorithms/segment";
 import * as trie from "../algorithms/trie";
 import { numberParam, textParam, type ModuleDef, type ParamValues } from "../types";
@@ -322,6 +323,69 @@ export const avlModule: ModuleDef = {
         "  // unlike an insert, a delete can rotate at every level up to the root",
       ],
       { Time: "O(log n)", Space: "O(log n)" },
+    ),
+  },
+};
+
+/* -------------------------------------------------------------------------- */
+/* Red-Black Tree                                                              */
+/* -------------------------------------------------------------------------- */
+
+export const rbtModule: ModuleDef = {
+  icon: "🔴",
+  label: "Red-Black Tree",
+  usesValues: true,
+  sample: "10, 20, 30, 40, 50, 25",
+  ops: {
+    build: op(
+      "Build with Red & Black colours",
+      "Basics",
+      NO_PARAMS,
+      (values, _params, ctx) => rbt.rbtBuildFrames(values, ctx),
+      [
+        "function insert(root, v):                  // BST descent",
+        "  attach v as a RED leaf                   // new nodes always start RED",
+        "  while parent is RED:                     // fix Red-Red violation",
+        "    if uncle is RED → recolour parent & uncle BLACK, grandparent RED",
+        "    else if triangle (LR) → rotate parent left to form a line",
+        "    if line (LL) → recolour parent BLACK, grandparent RED, rotate right",
+        "    else if triangle (RL) → rotate parent right to form a line",
+        "    if line (RR) → recolour parent BLACK, grandparent RED, rotate left",
+        "  root.color = BLACK                       // root is always BLACK",
+      ],
+      { Time: "O(n log n)", Space: "O(n)", Height: "always ≤ 2 · log₂(n + 1)" },
+    ),
+    insert: op(
+      "Insert one value",
+      "Basics",
+      [num("value", "Value", 22)],
+      (values, params, ctx) => rbt.rbtInsertFrames(values, numberParam(params, "value", 22), ctx),
+      [
+        "function insert(root, v):                  // BST descent",
+        "  attach v as a RED leaf",
+        "  while parent is RED:                     // fix Red-Red violation",
+        "    if uncle is RED → recolour parent & uncle BLACK, grandparent RED",
+        "    else if triangle (LR) → rotate parent left",
+        "    if line (LL) → recolour & rotate grandparent right",
+        "    else if triangle (RL) → rotate parent right",
+        "    if line (RR) → recolour & rotate grandparent left",
+        "  root.color = BLACK                       // at most 2 rotations per insert",
+      ],
+      { Time: "O(log n)", Space: "O(1) extra" },
+    ),
+    search: op(
+      "Search for a value",
+      "Queries",
+      [num("target", "Target", 25)],
+      (values, params, ctx) => rbt.rbtSearchFrames(values, numberParam(params, "target", 25), ctx),
+      [
+        "node = root",
+        "if node.value == target → found",
+        "if target < node.value  → node = node.left",
+        "else                    → node = node.right",
+        "return not found        // reached BLACK NIL leaf",
+      ],
+      { Time: "O(log n)", Space: "O(1)" },
     ),
   },
 };

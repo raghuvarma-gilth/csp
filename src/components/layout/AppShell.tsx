@@ -27,8 +27,10 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import ThemeToggle from "@/components/ThemeToggle";
 import { EduVerseBackground } from "@/components/EduVerseBackground";
+import { AiTutorCornerWidget } from "@/components/tutor/AiTutorCornerWidget";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole, dashboardFor, ROLE_NAME, type AppRole } from "@/hooks/useUserRole";
+import { formatFocusDuration, useFocusSession } from "@/hooks/useFocusSession";
 import { cn } from "@/lib/utils";
 
 /**
@@ -105,7 +107,6 @@ const RAIL: Record<AppRole, NavItem[]> = {
     NAV.library,
     NAV.roadmap,
     NAV.practice,
-    NAV.tutor,
     NAV.code,
     NAV.visual,
     NAV.focus,
@@ -118,7 +119,15 @@ const RAIL: Record<AppRole, NavItem[]> = {
   admin: [NAV.admin, NAV.faculty, NAV.research, NAV.industry, NAV.learn, NAV.library],
 };
 
-const NavRail = ({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) => (
+const NavRail = ({
+  items,
+  onNavigate,
+  focusBadge,
+}: {
+  items: NavItem[];
+  onNavigate?: () => void;
+  focusBadge?: string | null;
+}) => (
   <nav className="flex flex-col gap-1" aria-label="Main">
     {items.map(({ to, label, icon: Icon, end }) => (
       <NavLink
@@ -137,6 +146,11 @@ const NavRail = ({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => v
       >
         <Icon className="h-4 w-4 shrink-0" aria-hidden />
         <span className="truncate">{label}</span>
+        {to === "/focus" && focusBadge ? (
+          <span className="ml-auto rounded-full bg-primary/15 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-primary">
+            {focusBadge}
+          </span>
+        ) : null}
       </NavLink>
     ))}
   </nav>
@@ -145,12 +159,14 @@ const NavRail = ({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => v
 export const AppShell = ({ children }: { children: ReactNode }) => {
   const { user, signOut } = useAuth();
   const { role, isLoading: roleLoading } = useUserRole();
+  const { sessionId: focusSessionId, presentSeconds: focusSeconds } = useFocusSession();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const items = role ? RAIL[role] : [];
   const landing = dashboardFor(role);
+  const focusBadge = focusSessionId ? formatFocusDuration(focusSeconds) : null;
 
   const displayName =
     (user?.user_metadata?.display_name as string | undefined) ?? user?.email?.split("@")[0] ?? "there";
@@ -169,7 +185,7 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
           ))}
         </div>
       ) : (
-        <NavRail items={items} onNavigate={onNavigate} />
+        <NavRail items={items} onNavigate={onNavigate} focusBadge={focusBadge} />
       )}
       <Separator />
       <NavRail items={[{ to: "/profile", label: "Profile", icon: UserIcon }]} onNavigate={onNavigate} />
@@ -213,6 +229,19 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
           </Link>
 
           <div className="ml-auto flex items-center gap-1">
+            {focusBadge ? (
+              <Button
+                variant="outline"
+                size="sm"
+                asChild
+                className="h-8 gap-1.5 border-primary/40 bg-primary/10 px-2.5 font-mono text-xs tabular-nums text-primary hover:bg-primary/15"
+              >
+                <Link to="/focus" aria-label={`Active focus session: ${focusBadge}`}>
+                  <Timer className="h-3.5 w-3.5 animate-pulse" aria-hidden />
+                  <span>{focusBadge}</span>
+                </Link>
+              </Button>
+            ) : null}
             <ThemeToggle />
             <Button variant="ghost" size="sm" asChild className="hidden sm:inline-flex">
               <Link to="/profile" className="gap-2">
@@ -243,6 +272,8 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
           {children}
         </main>
       </div>
+
+      {location.pathname !== "/tutor" ? <AiTutorCornerWidget /> : null}
     </div>
   );
 };

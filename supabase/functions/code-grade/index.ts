@@ -1,6 +1,6 @@
 import { preflight, handleError, json, PublicError } from "../_shared/http.ts";
 import { adminClient, requireUser } from "../_shared/supabase.ts";
-import { generate, generateJson, geminiConfigured } from "../_shared/gemini.ts";
+import { generate, generateJson, aiConfigured } from "../_shared/ai.ts";
 
 /**
  * Talk2Code — the coding mentor.
@@ -106,24 +106,33 @@ const runJavaScript = async (
   code: string,
   entry: string,
   cases: Array<{ args: unknown[]; expected: unknown }>,
-): Promise<{ outcome: RunOutcome; sandbox: "worker" | "inline"; timedOut: boolean }> => {
+): Promise<{ outcome: RunOutcome; sandbox: "worker"; timedOut: boolean }> => {
   if (typeof Worker === "undefined") {
-    const runAll = new Function(`${RUNNER_SOURCE}; return runAll;`)() as (
-      c: string,
-      e: string,
-      t: unknown[],
-    ) => RunOutcome;
-    return { outcome: runAll(code, entry, cases), sandbox: "inline", timedOut: false };
+    throw new PublicError(
+      "JavaScript sandbox worker is unavailable in this runtime.",
+      503,
+      "sandbox_unavailable",
+    );
   }
 
-  const source = `${RUNNER_SOURCE}
+  const source = `
+// Strip host globals before evaluating untrusted student code.
+for (const key of ["Deno", "fetch", "WebSocket", "XMLHttpRequest", "importScripts"]) {
+  try {
+    Object.defineProperty(globalThis, key, { value: undefined, writable: false, configurable: false });
+  } catch (_) {}
+}
+${RUNNER_SOURCE}
 self.onmessage = (event) => {
   const { code, entry, cases } = event.data;
   self.postMessage(runAll(code, entry, cases));
 };`;
 
   const url = URL.createObjectURL(new Blob([source], { type: "application/javascript" }));
-  const worker = new Worker(url, { type: "module" });
+  const worker = new Worker(
+    url,
+    { type: "module", deno: { permissions: "none" } } as WorkerOptions,
+  );
 
   try {
     const outcome = await new Promise<RunOutcome | null>((resolve) => {
@@ -192,9 +201,9 @@ Deno.serve(async (req) => {
 
     // ---- mentor ----------------------------------------------------------
     if (action === "mentor") {
-      if (!geminiConfigured()) {
+      if (!aiConfigured()) {
         throw new PublicError(
-          "The coding mentor is not configured yet. An administrator needs to add a Gemini API key.",
+          "The coding mentor is not configured yet. An administrator needs to add a Gemini or Grok API key.",
           503,
           "ai_not_configured",
         );
@@ -257,7 +266,11 @@ Deno.serve(async (req) => {
         language: typeof body.language === "string" ? body.language : "javascript",
       });
 
-      return json(feedback);
+      return json({
+        verdict: feedback.verdict,
+        feedback: feedback.feedback,
+        nextQuestion: feedback.next_question ?? null,
+      });
     }
 
     // ---- run -------------------------------------------------------------
@@ -274,8 +287,8 @@ Deno.serve(async (req) => {
       );
     }
 
-    const cases = ((problem.test_cases as Array<{ args: unknown[]; expected: unknown; hidden?: boolean }>) ?? []).map(
-      (c) => ({ args: c.args ?? [], expected: c.expected, hidden: Boolean(c.hidden) }),
+    const cases = ((problem.test_cases as Array<{ args?: unknown[]; input?: unknown[]; expected: unknown; hidden?: boolean }>) ?? []).map(
+      (c) => ({ args: c.args ?? c.input ?? [], expected: c.expected, hidden: Boolean(c.hidden) }),
     );
     if (cases.length === 0) {
       throw new PublicError("This problem has no test cases yet.", 409, "no_test_cases");
@@ -375,7 +388,7 @@ Deno.serve(async (req) => {
     // failure — only when the AI is actually available.
     let coaching: string | null = null;
     const firstFailure = results.findIndex((r) => !r.passed);
-    if (!isSolved && firstFailure >= 0 && geminiConfigured()) {
+    if (!isSolved && firstFailure >= 0 && aiConfigured()) {
       try {
         coaching = await generate({
           system: [

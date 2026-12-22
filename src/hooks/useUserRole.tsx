@@ -52,6 +52,9 @@ export interface RoleRequest {
   status: string;
   justification: string;
   institution: string | null;
+  designation: string | null;
+  applicant_name: string | null;
+  applicant_email: string | null;
   review_note: string | null;
   created_at: string;
   reviewed_at: string | null;
@@ -64,6 +67,9 @@ interface UserRoleContextValue {
   error: string | null;
   /** The caller's most recent elevation request, if any. */
   request: RoleRequest | null;
+  blockedUntil: string | null;
+  blockedReason: string | null;
+  isBlocked: boolean;
   isFaculty: boolean;
   isResearchExpert: boolean;
   isIndustryExpert: boolean;
@@ -75,6 +81,7 @@ interface UserRoleContextValue {
     requestedRole: RequestableRole;
     justification: string;
     institution?: string;
+    designation?: string;
   }) => Promise<{ error: string | null }>;
 }
 
@@ -91,6 +98,8 @@ export const UserRoleProvider = ({ children }: { children: ReactNode }) => {
   const { user, isLoading: authLoading } = useAuth();
   const [role, setRole] = useState<AppRole | null>(null);
   const [request, setRequest] = useState<RoleRequest | null>(null);
+  const [blockedUntil, setBlockedUntil] = useState<string | null>(null);
+  const [blockedReason, setBlockedReason] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -98,6 +107,8 @@ export const UserRoleProvider = ({ children }: { children: ReactNode }) => {
     if (!user) {
       setRole(null);
       setRequest(null);
+      setBlockedUntil(null);
+      setBlockedReason(null);
       setError(null);
       setIsLoading(false);
       return;
@@ -106,14 +117,19 @@ export const UserRoleProvider = ({ children }: { children: ReactNode }) => {
     setIsLoading(true);
     setError(null);
 
-    const [roleResult, requestResult] = await Promise.all([
+    const [roleResult, requestResult, blockResult] = await Promise.all([
       supabase.rpc("current_role_for", { _user_id: user.id }),
       supabase
         .from("role_requests")
-        .select("id, requested_role, status, justification, institution, review_note, created_at, reviewed_at")
+        .select("id, requested_role, status, justification, institution, designation, applicant_name, applicant_email, review_note, created_at, reviewed_at")
         .eq("user_id", user.id)
         .order("created_at", { ascending: false })
         .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("profiles")
+        .select("blocked_until, blocked_reason")
+        .eq("user_id", user.id)
         .maybeSingle(),
     ]);
 
@@ -126,6 +142,13 @@ export const UserRoleProvider = ({ children }: { children: ReactNode }) => {
 
     // A missing role_requests row is the normal case, not an error.
     setRequest(requestResult.error ? null : (requestResult.data as RoleRequest | null));
+    if (!blockResult.error && blockResult.data) {
+      setBlockedUntil(blockResult.data.blocked_until ?? null);
+      setBlockedReason(blockResult.data.blocked_reason ?? null);
+    } else {
+      setBlockedUntil(null);
+      setBlockedReason(null);
+    }
     setIsLoading(false);
   }, [user]);
 
@@ -135,14 +158,35 @@ export const UserRoleProvider = ({ children }: { children: ReactNode }) => {
   }, [authLoading, load]);
 
   const submitRoleRequest: UserRoleContextValue["submitRoleRequest"] = useCallback(
-    async ({ requestedRole, justification, institution }) => {
+    async ({ requestedRole, justification, institution, designation }) => {
       if (!user) return { error: "You must be signed in to request a role." };
+
+      const applicantName =
+        (typeof user.user_metadata?.display_name === "string" && user.user_metadata.display_name.trim()) ||
+        (typeof user.user_metadata?.full_name === "string" && user.user_metadata.full_name.trim()) ||
+        user.email?.split("@")[0] ||
+        null;
+      const cleanInstitution = institution?.trim() || null;
+      const cleanDesignation = designation?.trim() || null;
+      const cleanJustification = justification.trim();
 
       const { error: insertError } = await supabase.from("role_requests").insert({
         user_id: user.id,
         requested_role: requestedRole,
-        justification: justification.trim(),
-        institution: institution?.trim() || null,
+        justification: cleanJustification,
+        institution: cleanInstitution,
+        designation: cleanDesignation,
+        applicant_name: applicantName,
+        applicant_email: user.email ?? null,
+        request_details: {
+          source: "request_access_form",
+          requestedRole,
+          fullName: applicantName,
+          email: user.email ?? null,
+          institution: cleanInstitution,
+          designation: cleanDesignation,
+          justification: cleanJustification,
+        },
       });
 
       if (insertError) {
@@ -162,12 +206,21 @@ export const UserRoleProvider = ({ children }: { children: ReactNode }) => {
     [user, load],
   );
 
+  const isBlocked = useMemo(() => {
+    if (!blockedUntil) return false;
+    const until = Date.parse(blockedUntil);
+    return Number.isFinite(until) && until > Date.now();
+  }, [blockedUntil]);
+
   const value = useMemo<UserRoleContextValue>(
     () => ({
       role,
       isLoading: authLoading || isLoading,
       error,
       request,
+      blockedUntil,
+      blockedReason,
+      isBlocked,
       isFaculty: role === "faculty" || role === "admin",
       isResearchExpert: role === "research_expert" || role === "admin",
       isIndustryExpert: role === "industry_expert" || role === "admin",
@@ -180,7 +233,18 @@ export const UserRoleProvider = ({ children }: { children: ReactNode }) => {
       refresh: load,
       submitRoleRequest,
     }),
-    [role, authLoading, isLoading, error, request, load, submitRoleRequest],
+    [
+      role,
+      authLoading,
+      isLoading,
+      error,
+      request,
+      blockedUntil,
+      blockedReason,
+      isBlocked,
+      load,
+      submitRoleRequest,
+    ],
   );
 
   return <UserRoleContext.Provider value={value}>{children}</UserRoleContext.Provider>;

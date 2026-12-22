@@ -30,9 +30,8 @@ import {
 import {
   MODULES,
   SECTIONS,
-  type ModuleDef,
 } from "@/components/visual/lab/registry";
-import type { OpDef } from "@/components/visual/lab/types";
+import type { ModuleDef, OpDef } from "@/components/visual/lab/types";
 
 /**
  * Visual Learning.
@@ -337,11 +336,11 @@ const VisualLearning = () => {
         />
 
         {/*
-          The module picker is hidden here: the student arrived from a lesson
-          about one specific thing, and a sidebar of twenty-two other structures
-          is noise at that moment. Everything else stays live — the input box,
-          the parameters, stepping, scrubbing — and the link below opens the
-          same component with the picker on.
+          The topic search is hidden here: the student arrived from a lesson
+          about one specific thing, so an invitation to go and look at
+          twenty-one other structures is noise at that moment. Everything else
+          stays live — the input box, the parameters, stepping, scrubbing — and
+          the link below opens the same component with the search on.
         */}
         <Suspense fallback={<LoadingState label="Loading the visualiser…" />}>
           <DsaLab

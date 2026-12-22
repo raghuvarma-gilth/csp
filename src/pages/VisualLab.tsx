@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 
 import { PageHeader } from "@/components/learning/primitives";
@@ -20,25 +20,31 @@ import { Button } from "@/components/ui/button";
 
 const DsaLab = lazy(() => import("@/components/visual/lab/DsaLab"));
 
-const VisualLab = () => (
-  <div className="space-y-5">
-    <Button asChild variant="ghost" size="sm" className="-ml-2">
-      <Link to="/visual">
-        <ArrowLeft className="mr-2 h-4 w-4" aria-hidden />
-        All visualisations
-      </Link>
-    </Button>
+const VisualLab = () => {
+  const [params] = useSearchParams();
+  const moduleKey = params.get("module") ?? undefined;
+  const opKey = params.get("op") ?? undefined;
 
-    <PageHeader
-      eyebrow="Visual learning"
-      title="The lab"
-      description="Twenty-two structures and a hundred and forty operations. Put your own numbers in, pick an operation, and step through what the algorithm actually does to them — the animation is generated from the run, so changing the input changes the picture."
-    />
+  return (
+    <div className="space-y-5">
+      <Button asChild variant="ghost" size="sm" className="-ml-2">
+        <Link to="/visual">
+          <ArrowLeft className="mr-2 h-4 w-4" aria-hidden />
+          All visualisations
+        </Link>
+      </Button>
 
-    <Suspense fallback={<LoadingState label="Loading the lab…" />}>
-      <DsaLab />
-    </Suspense>
-  </div>
-);
+      <PageHeader
+        eyebrow="Visual learning"
+        title="The lab"
+        description="Twenty-two structures and a hundred and forty operations. Put your own numbers in, pick an operation, and step through what the algorithm actually does to them — the animation is generated from the run, so changing the input changes the picture."
+      />
+
+      <Suspense fallback={<LoadingState label="Loading the lab…" />}>
+        <DsaLab key={`${moduleKey ?? ""}:${opKey ?? ""}`} moduleKey={moduleKey} opKey={opKey} />
+      </Suspense>
+    </div>
+  );
+};
 
 export default VisualLab;

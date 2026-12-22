@@ -1,6 +1,6 @@
 import { preflight, handleError, json, PublicError } from "../_shared/http.ts";
 import { adminClient, requireUser } from "../_shared/supabase.ts";
-import { generateJson, geminiConfigured } from "../_shared/gemini.ts";
+import { generateJson, aiConfigured } from "../_shared/ai.ts";
 
 /**
  * Adaptive placement check.
@@ -89,9 +89,9 @@ Deno.serve(async (req) => {
   if (pre) return pre;
 
   try {
-    if (!geminiConfigured()) {
+    if (!aiConfigured()) {
       throw new PublicError(
-        "The placement check is not configured yet. An administrator needs to add a Gemini API key to this project.",
+        "The placement check is not configured yet. An administrator needs to add a Gemini or Grok API key to this project.",
         503,
         "ai_not_configured",
       );

@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import CurrentUserDep
 from ..config import settings
-from ..db import admin_db
+from ..db import admin_db, http_client
 from ..errors import PublicError
 from ..services import ai as gemini, sandbox
 from .quiz import award_achievements
@@ -423,3 +423,42 @@ async def _coach_on_failure(
     except Exception:
         logger.warning("Coaching unavailable for problem %s", problem["id"], exc_info=True)
         return None
+
+
+class ExecuteRequest(BaseModel):
+    compiler: str = Field(..., min_length=1, max_length=64)
+    code: str = Field(..., min_length=1, max_length=MAX_CODE_CHARS)
+    stdin: str = Field(default="", max_length=10_000)
+
+
+@router.post("/execute")
+async def execute_wandbox(body: ExecuteRequest, user: CurrentUserDep) -> dict[str, Any]:
+    """Proxy DSA Practice Arena snippets to Wandbox for live multi-language runs."""
+    del user
+    try:
+        response = await http_client().post(
+            "https://wandbox.org/api/compile.json",
+            json={
+                "compiler": body.compiler,
+                "code": body.code,
+                "stdin": body.stdin,
+                "save": False,
+            },
+            timeout=25.0,
+        )
+    except Exception as exc:
+        logger.warning("Wandbox request failed: %s", exc)
+        raise PublicError(
+            "Remote code runner is temporarily unreachable. Please try again.",
+            status=502,
+            code="wandbox_unavailable",
+        ) from exc
+
+    if response.status_code >= 400:
+        raise PublicError(
+            f"Remote code runner returned status {response.status_code}.",
+            status=502,
+            code="wandbox_error",
+        )
+
+    return response.json()

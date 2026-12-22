@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Annotated, Literal
 
 from fastapi import Depends, Header
@@ -93,19 +94,44 @@ async def require_user(
         raise PublicError("You need to be signed in to do that.", status=401, code="unauthorized")
 
     user_id, email = await _verify_token(token)
-    return CurrentUser(id=user_id, email=email, token=token)
+    user = CurrentUser(id=user_id, email=email, token=token)
+
+    try:
+        profile = await user.db().maybe_single(
+            "profiles", "blocked_until, blocked_reason", filters={"user_id": user_id}
+        )
+    except PublicError:
+        # Keeps auth working if migration 20261020120600 has not been applied yet.
+        profile = None
+    blocked_until_raw = (profile or {}).get("blocked_until")
+    if blocked_until_raw:
+        try:
+            blocked_until = datetime.fromisoformat(blocked_until_raw.replace("Z", "+00:00"))
+        except ValueError:
+            blocked_until = None
+        if blocked_until and blocked_until > datetime.now(timezone.utc):
+            reason = (profile or {}).get("blocked_reason")
+            suffix = f" Reason: {reason}" if reason else ""
+            raise PublicError(
+                f"Your account is temporarily blocked until {blocked_until.strftime('%Y-%m-%d %H:%M UTC')}.{suffix}",
+                status=403,
+                code="account_blocked",
+            )
+
+    return user
 
 
 CurrentUserDep = Annotated[CurrentUser, Depends(require_user)]
 
 
-async def roles_of(user_id: str) -> set[Role]:
-    rows = await admin_db().select("user_roles", "role", filters={"user_id": user_id})
+async def roles_of(user_id: str, db: Database | None = None) -> set[Role]:
+    reader = db or admin_db()
+    rows = await reader.select("user_roles", "role", filters={"user_id": user_id})
     return {row["role"] for row in rows}  # type: ignore[misc]
 
 
 async def require_role(user: CurrentUser, *allowed: Role) -> set[Role]:
-    held = await roles_of(user.id)
+    held = await roles_of(user.id, db=user.db())
     if held & set(allowed) or "admin" in held:
         return held
     readable = " or ".join(role.replace("_", " ") for role in allowed)

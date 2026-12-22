@@ -20,7 +20,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..config import settings
-from ..errors import NotConfigured
+from ..errors import NotConfigured, PublicError
 from . import gemini, grok
 
 # Re-export the message constructors — they are identical across providers.
@@ -29,13 +29,14 @@ user_message = gemini.user_message
 model_message = gemini.model_message
 
 
-def _provider() -> type[gemini] | type[grok]:  # type: ignore[valid-type]
-    """Pick the first configured provider."""
+def _providers() -> list[type[gemini] | type[grok]]:  # type: ignore[valid-type]
+    """Configured providers in priority order (primary first, secondary fallback)."""
+    order: list[type[gemini] | type[grok]] = []  # type: ignore[valid-type]
     if settings.gemini_configured:
-        return gemini  # type: ignore[return-value]
+        order.append(gemini)  # type: ignore[arg-type]
     if settings.grok_configured:
-        return grok  # type: ignore[return-value]
-    return gemini  # type: ignore[return-value]  # will raise NotConfigured
+        order.append(grok)  # type: ignore[arg-type]
+    return order
 
 
 def require_configured() -> None:
@@ -56,13 +57,19 @@ async def generate(
     max_output_tokens: int = 1200,
 ) -> str:
     require_configured()
-    provider = _provider()
-    return await provider.generate(
-        contents,
-        system=system,
-        temperature=temperature,
-        max_output_tokens=max_output_tokens,
-    )
+    last_error: PublicError | None = None
+    for provider in _providers():
+        try:
+            return await provider.generate(
+                contents,
+                system=system,
+                temperature=temperature,
+                max_output_tokens=max_output_tokens,
+            )
+        except PublicError as exc:
+            last_error = exc
+    assert last_error is not None
+    raise last_error
 
 
 async def generate_json(
@@ -74,14 +81,20 @@ async def generate_json(
     max_output_tokens: int = 2048,
 ) -> Any:
     require_configured()
-    provider = _provider()
-    return await provider.generate_json(
-        contents,
-        schema,
-        system=system,
-        temperature=temperature,
-        max_output_tokens=max_output_tokens,
-    )
+    last_error: PublicError | None = None
+    for provider in _providers():
+        try:
+            return await provider.generate_json(
+                contents,
+                schema,
+                system=system,
+                temperature=temperature,
+                max_output_tokens=max_output_tokens,
+            )
+        except PublicError as exc:
+            last_error = exc
+    assert last_error is not None
+    raise last_error
 
 
 def provider_name() -> str:

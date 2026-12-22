@@ -35,12 +35,20 @@ export function popFrames(values: number[]): ArrayFrame[] {
 export function peekFrames(values: number[]): ArrayFrame[] {
   const arr: Array<string | number> = values.slice();
   if (!arr.length) return [stackSnapshot(arr, {}, [], "Stack is empty — there is nothing to peek at", 0)];
+  const top = arr.length - 1;
   return [
     stackSnapshot(
       arr,
-      mark(arr.length - 1, C.inspect),
+      mark(top, C.inspect),
       topPointer(arr.length),
-      `Top element = ${arr[arr.length - 1]} — read, not removed`,
+      `Inspect top index (${top}): stack[top] = ${arr[top]}`,
+      0,
+    ),
+    stackSnapshot(
+      arr,
+      mark(top, C.done),
+      topPointer(arr.length),
+      `Top element = ${arr[top]} — read in O(1), not removed`,
       0,
     ),
   ];

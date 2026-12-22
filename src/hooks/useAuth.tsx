@@ -32,6 +32,10 @@ interface SignUpDetails {
   intent?: SignupIntent;
   /** Shown to the administrator reviewing a faculty/industry request. */
   institution?: string;
+  /** Department or job title entered on faculty/industry signup. */
+  designation?: string;
+  /** Additional verification / experience details entered on signup. */
+  details?: string;
 }
 
 interface SignUpResult {
@@ -98,6 +102,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
              it, and user_roles has no INSERT policy for a browser at all. */
           signup_intent: intent,
           signup_institution: details?.institution?.trim() || null,
+          signup_designation: details?.designation?.trim() || null,
+          signup_notes: details?.details?.trim() || null,
         },
       },
     });

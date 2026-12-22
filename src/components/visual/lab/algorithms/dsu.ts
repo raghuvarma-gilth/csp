@@ -135,6 +135,7 @@ export function dsuResetFrames(count: number, ctx: LabContext): GraphFrame[] {
   const s = fresh(count);
   ctx.dsu = s;
   return [
+    snap(s, {}, `Initialize ${s.count} elements for Disjoint Set Union (Union-Find).`, 0),
     snap(s, {}, `${s.count} elements, each its own set. Every element is its own root and has rank 0 — ${s.count} separate sets.`, 0),
   ];
 }

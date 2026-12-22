@@ -24,6 +24,8 @@ import asyncio
 import json
 import os
 import shutil
+import signal
+import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
@@ -279,8 +281,12 @@ async def run_submission(
 
         kwargs: dict[str, Any] = {}
         limits = _limits()
-        if limits is not None and os.name != "nt":
-            kwargs["preexec_fn"] = limits
+        if os.name == "nt":
+            kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+        else:
+            kwargs["start_new_session"] = True
+            if limits is not None:
+                kwargs["preexec_fn"] = limits
 
         process = await asyncio.create_subprocess_exec(
             *argv,
@@ -303,6 +309,18 @@ async def run_submission(
         except asyncio.TimeoutError:
             timed_out = True
             stdout_bytes = b""
+            try:
+                if os.name == "nt":
+                    subprocess.run(
+                        ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        check=False,
+                    )
+                else:
+                    os.killpg(process.pid, signal.SIGKILL)
+            except (ProcessLookupError, OSError):
+                pass
             try:
                 process.kill()
             except ProcessLookupError:

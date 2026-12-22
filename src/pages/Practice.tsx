@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -8,7 +8,9 @@ import {
   Check,
   CheckCircle2,
   ClipboardList,
+  Code2,
   Lightbulb,
+  Maximize2,
   RotateCcw,
   X,
 } from "lucide-react";
@@ -16,6 +18,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+
+const DsaTracker = lazy(() => import("@/components/practice/dsa-tracker/DsaTracker"));
 import { useCurriculum, useMastery, useRefreshLearningState } from "@/hooks/useLearning";
 import { useFeature } from "@/hooks/useApiHealth";
 import { ConceptCard, MasteryBar, PageHeader } from "@/components/learning/primitives";
@@ -83,9 +87,19 @@ interface SubmitResponse {
 const PracticePicker = () => {
   const curriculum = useCurriculum();
   const mastery = useMastery();
+  const [trackerOpen, setTrackerOpen] = useState(false);
 
-  if (curriculum.isLoading) return <LoadingState label="Loading concepts…" />;
-  if (curriculum.error) return <ErrorState error={curriculum.error} onRetry={() => void curriculum.refetch()} />;
+  const handleOpenTracker = () => {
+    setTrackerOpen(true);
+    void document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+
+  const handleCloseTracker = () => {
+    setTrackerOpen(false);
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.().catch(() => {});
+    }
+  };
 
   const concepts = (curriculum.data ?? [])
     .flatMap((course) => course.chapters)
@@ -93,13 +107,43 @@ const PracticePicker = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Practice"
-        title="Pick something to practise"
-        description="Five questions, chosen at a difficulty that matches what you have already shown. Answering is what produces a mastery measurement — reading alone does not."
-      />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <PageHeader
+          eyebrow="Practice"
+          title="Pick something to practise"
+          description="Five questions, chosen at a difficulty that matches what you have already shown. Answering is what produces a mastery measurement — reading alone does not."
+        />
 
-      {concepts.length === 0 ? (
+        <div className="flex items-center gap-2 pt-1">
+          <Button
+            type="button"
+            onClick={handleOpenTracker}
+            className="gap-2"
+          >
+            <Code2 className="h-4 w-4" aria-hidden />
+            DSA Tracker
+            <Maximize2 className="h-3.5 w-3.5 opacity-80" aria-hidden />
+          </Button>
+        </div>
+      </div>
+
+      {trackerOpen && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-background">
+              <LoadingState label="Opening DSA Tracker in full screen…" />
+            </div>
+          }
+        >
+          <DsaTracker onExit={handleCloseTracker} />
+        </Suspense>
+      )}
+
+      {curriculum.isLoading ? (
+        <LoadingState label="Loading concepts…" />
+      ) : curriculum.error ? (
+        <ErrorState error={curriculum.error} onRetry={() => void curriculum.refetch()} />
+      ) : concepts.length === 0 ? (
         <Card className="surface-card">
           <CardContent className="p-0">
             <EmptyState

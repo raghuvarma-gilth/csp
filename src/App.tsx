@@ -6,6 +6,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/hooks/useAuth";
 import { UserRoleProvider } from "@/hooks/useUserRole";
+import { FocusSessionProvider } from "@/hooks/useFocusSession";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import AppShell from "@/components/layout/AppShell";
 import RouteSeo from "@/components/RouteSeo";
@@ -87,11 +88,12 @@ const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
       <UserRoleProvider>
-        <TooltipProvider delayDuration={200}>
-          <Toaster />
-          <Sonner />
-          <BrowserRouter>
-            <RouteSeo />
+        <FocusSessionProvider>
+          <TooltipProvider delayDuration={200}>
+            <Toaster />
+            <Sonner />
+            <BrowserRouter>
+              <RouteSeo />
             <Suspense fallback={<PageFallback />}>
               <Routes>
                 {/* Public */}
@@ -196,6 +198,7 @@ const App = () => (
             </Suspense>
           </BrowserRouter>
         </TooltipProvider>
+        </FocusSessionProvider>
       </UserRoleProvider>
     </AuthProvider>
   </QueryClientProvider>

@@ -1,296 +1,187 @@
 # EduVerse
 
-An adaptive learning platform for data structures and algorithms. It measures what a
-student actually knows, teaches the concepts they are weak on, generates practice aimed
-at those concepts, grades real code, and recommends what to learn next.
+An adaptive learning platform for **Data Structures and Algorithms**. It measures what a student actually knows, teaches the concepts they are weak on, provides an interactive 3D DSA Visualiser and a full-screen DSA Tracker + Coding Arena, grades real code, tracks persistent focus sessions, and recommends what to learn next.
 
-The design constraint that shapes everything here is that **nothing is invented**. Every
-percentage on a dashboard is counted from attempts a student made. Every tutor answer is
-grounded in published course material, and when the material does not cover a question
-the tutor says so rather than guessing. When an API key is missing, the feature reports
-itself unavailable instead of returning a canned reply. There is no mock data path.
+The design constraint shaping everything in EduVerse is that **nothing is fabricated**. Every dashboard percentage is computed from recorded attempts. Every tutor answer is grounded in published course material via pgvector retrieval — when the material does not cover a question, the tutor states that rather than guessing. When an API key is missing, the endpoint reports itself unavailable instead of falling back to canned responses.
 
 ---
 
 ## Architecture
 
-Three processes, with a deliberate split of what each is trusted with.
+EduVerse splits responsibilities deliberately across three layers:
 
 | Layer | Stack | Holds |
 | --- | --- | --- |
-| **Frontend** | Vite 5 + React 18 + TypeScript, Tailwind + shadcn/ui, React Router 6, TanStack Query, three.js | The anon key and the signed-in user's own access token. Nothing else. |
-| **Backend** | FastAPI (Python), 33 endpoints | Gemini and Hugging Face keys, the Supabase service-role key, quiz answer keys, grading, role grants. |
-| **Database** | Supabase — Postgres, Auth, RLS, Storage, pgvector | The schema, with row-level security on every table and `SECURITY DEFINER` functions for the reads RLS cannot express. |
+| **Frontend** | Vite 5 + React 18 + TypeScript, Tailwind + shadcn/ui, React Router 6, TanStack Query, three.js, Framer Motion, Monaco Editor | Only public `VITE_*` variables and the signed-in user's own session token. Zero server secrets. |
+| **Backend** | FastAPI (Python 3.12), 37 API endpoints | Gemini, Grok, Hugging Face, and Supabase `service_role` keys; quiz answer keys; server-side grading; role approvals & user moderation; Wandbox `/api/execute` proxy. |
+| **Database** | Supabase — Postgres, Auth, RLS, Storage, pgvector | Full schema, row-level security on every table, and `SECURITY DEFINER` RPCs for controlled cross-table reads. |
 
-The frontend never talks to a model provider and never holds a key that grants anything
-on its own. See [`backend/README.md`](backend/README.md) for the table of what lives on
-the server and why each item cannot move.
-
-`supabase/functions/` holds Deno Edge Functions implementing the **same wire contract** as
-the Python backend — same endpoint names, same request and response shapes. They are the
-Supabase-only deployment path. The Python backend is the primary one; leave `VITE_API_URL`
-blank to use the Edge Functions instead.
+`supabase/functions/` holds Deno Edge Functions implementing the same contract as the FastAPI backend (including `execute` for the DSA Practice Arena). **The Python FastAPI backend is the primary path** (`VITE_API_URL` points to it); leaving `VITE_API_URL` blank falls back to Supabase Edge Functions.
 
 ---
 
-## Getting started
+## Core Features
 
-Requires Node.js 18+, npm, and Python 3.11+ for the backend.
+- **Adaptive Concept Curriculum (`/learn`)**: 6 seeded courses, 16 chapters, and 60 concepts (`CS201`–`CS206`) with rich markdown, custom teaching diagrams, prerequisites, and a **Mark as Read** completion tracker.
+- **3D Interactive Visual Learning Lab (`/visual`, `/visual/lab`)**: **23 modules, 147 operations, and 81 catalogue entries** rendered with Three.js (including Arrays, Linked Lists, Stacks/Queues, Trees, BST, AVL, **Red-Black Trees**, Heaps, Graphs, Sorting, Searching, Tries, Segment Trees, DP, and Recursion), complete with full-view & exit toggle controls.
+- **Practice & Full-Screen DSA Tracker (`/practice`)**:
+  - **Adaptive Concept Quizzes (`/practice/:conceptSlug`)**: 5-question server-scored quizzes tailored to student mastery; answer keys never leave the server before submission.
+  - **Full-Screen DSA Tracker (`DsaTracker`)**: Launches in a full-viewport portal (hiding the main sidebar/header until **Exit**) featuring **21 DSA topics, 72 subtopics, and 448 curated problems**, Pattern Recognition Guides, 20-week Activity Heatmap, Daily Goal modal, Streaks, per-section Notes, Export/Import JSON progress backup, and a built-in **Practice Arena** with Monaco Editor supporting **Python 3, C++, C, and Java** via `/api/execute`.
+- **Server-Graded Coding Lab (`/code`)**: 38 curriculum coding problems graded against hidden test cases alongside **AIVA Coding Mentor** (`approach`, `pseudocode`, `code`, `complexity` coaching without leaking solutions).
+- **AIVA Grounded Tutor (`/tutor` + Corner Widget)**: Accessible anywhere via the floating corner widget and full `/tutor` workspace, backed by Hugging Face `all-MiniLM-L6-v2` 384-dim pgvector retrieval + Gemini (primary) / Grok (fallback).
+- **Persistent Focus Timer (`/focus`)**: Active focus timer runs globally via `FocusSessionProvider` across sidebar navigation and displays a live timer badge in the navbar and rail.
+- **Role-Based Workspaces & Admin Portal (`/faculty`, `/research`, `/industry`, `/admin`)**: Separate signup intents (`/register`, `/register/faculty`, `/register/industry`), automatic removal of default student role upon elevated approval, full form-detail inspection in Admin, role filters + search, post-approval **Revoke** and **Timed Block / Unblock** controls, and review workflows (`draft -> submitted -> approved -> published -> archived`).
 
-### 1. Frontend
+---
+
+## Quick Start (Local Development)
+
+Requires **Node.js 18+**, **npm**, and **Python 3.11 or 3.12** (Python 3.12.8 recommended for prebuilt `pydantic` wheels).
+
+### 1. Unified `.env` Configuration
+
+All frontend (`VITE_*`) and backend environment variables live in a **single root `.env`** file (Vite only exposes `VITE_*` variables to the browser; FastAPI reads server keys from the same root `.env`):
+
+```bash
+cp .env.example .env
+```
+
+Fill in the required variables in `.env`:
+
+| Scope | Variables | Purpose |
+| --- | --- | --- |
+| **Frontend (`VITE_*`)** | `VITE_SUPABASE_PROJECT_ID`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_API_URL`, `VITE_SITE_URL` | Supabase Auth/DB client, backend API URL (`http://localhost:8000/api`), SEO domain |
+| **Backend (Supabase)** | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Token verification, RLS user queries, admin operations |
+| **Backend (AI & RAG)** | `GEMINI_API_KEY`, `GROK_API_KEY`, `HUGGINGFACE_API_KEY` | Tutor, adaptive quiz generation, diagnostic, code mentor, and 384-d embeddings |
+| **Backend (HTTP & Runner)** | `ALLOWED_ORIGINS`, `ALLOWED_ORIGIN_REGEX`, `CODE_EXECUTION_ENABLED` | CORS allowlist (including `*.vercel.app`) and coding grader sandbox settings |
+
+> Never add a `VITE_` prefix to `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GROK_API_KEY`, or `HUGGINGFACE_API_KEY`.
+
+### 2. Install & Run
+
+**One-command startup** (creates `backend/.venv`, installs dependencies, checks configuration, and runs both backend `:8000` and frontend `:8080`):
 
 ```bash
 npm install
-cp .env.example .env     # then fill in VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY
+npm run up
+```
+
+Or start each service manually:
+
+```bash
+# Terminal 1 — Backend (http://127.0.0.1:8000)
+cd backend
+python -m venv .venv && .\.venv\Scripts\activate   # Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+
+# Terminal 2 — Frontend (http://localhost:8080)
+npm install
 npm run dev
 ```
 
-Serves on **http://localhost:8080** (set in `vite.config.ts`).
+Verify server health and configuration at `GET http://127.0.0.1:8000/api/health` and OpenAPI docs at `http://127.0.0.1:8000/docs`.
 
-Everything in `.env` is compiled into the bundle and readable by anyone who opens the
-site, so it holds only values that are safe in public. `.env.example` lists what must
-never go there.
+### 3. Database Setup
 
-### 2. Backend
+Apply the SQL migrations in `supabase/migrations/` in filename order (from `20260916*` through `20261020*`) against your Supabase project. The curriculum seeds 6 courses, 16 chapters, 60 concepts, and 38 coding problems. Hold back `20260916090500_eduverse_drop_legacy_tables.sql` unless migrating and retiring legacy prototype tables.
+
+---
+
+## Production Deployment (Vercel + Render)
+
+The repository is preconfigured for split hosting, with all variables organized into two clear sections in [`.env`](.env) / [`.env.example`](.env.example). **Never put backend secrets (`SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GROK_API_KEY`, `HUGGINGFACE_API_KEY`) in Vercel.**
+
+| Platform | Put ONLY These Variables | Notes |
+| --- | --- | --- |
+| **Vercel (Frontend)** | `VITE_SUPABASE_PROJECT_ID`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_API_URL`, `VITE_SITE_URL` | All `VITE_*` variables are public and bundled into browser JS. Set `VITE_API_URL` to `https://<your-render-service>.onrender.com/api`. |
+| **Render (Backend)** | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GROK_API_KEY`, `GROK_MODEL`, `HUGGINGFACE_API_KEY`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, `ALLOWED_ORIGINS`, `ALLOWED_ORIGIN_REGEX`, `REQUEST_TIMEOUT_SECONDS`, `CODE_EXECUTION_ENABLED`, `CODE_EXECUTION_TIMEOUT_SECONDS`, `CODE_EXECUTION_MEMORY_MB` | Server-only secrets stay on Render and never reach the browser. |
+
+### Backend on Render (`render.yaml`)
+
+1. Connect your repository in **Render** and deploy via Blueprint using [`render.yaml`](render.yaml) (or create a Web Service manually with Root Directory `backend`).
+2. Render configuration used:
+   - **Runtime**: Python `3.12.8` (also pinned in [`backend/.python-version`](backend/.python-version))
+   - **Build Command**: `pip install --upgrade pip && pip install -r requirements.txt`
+   - **Start Command**: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - **Health Check Path**: `/api/health`
+3. Copy the **Section 2 (RENDER)** variables from your `.env` into **Render -> Environment Variables**.
+   - `ALLOWED_ORIGIN_REGEX=^https://.*\.vercel\.app$` automatically allows Vercel preview and production URLs; add any custom domain to `ALLOWED_ORIGINS`.
+
+### Frontend on Vercel (`vercel.json`)
+
+1. Import the repository in **Vercel**. [`vercel.json`](vercel.json) configures Vite (`npm install`, `npm run build`, output `dist`) and SPA fallback rewrites (`/(.*) -> /index.html`).
+2. Copy the **Section 1 (VERCEL)** `VITE_*` variables from your `.env` into **Vercel -> Project Settings -> Environment Variables**, setting:
+   - `VITE_API_URL=https://<your-render-service>.onrender.com/api`
+   - `VITE_SITE_URL=https://<your-vercel-domain>.vercel.app`
+3. Deploy and verify `https://<your-vercel-domain>.vercel.app` connects to `https://<your-render-service>.onrender.com/api/health`.
+
+---
+
+## Routes & Roles
+
+- **Public**: `/`, `/auth`, `/register`, `/register/faculty`, `/register/industry`
+- **Student (Protected)**: `/home`, `/learn`, `/learn/:conceptSlug`, `/learn/:courseSlug/:moduleSlug`, `/library`, `/updates`, `/roadmap`, `/practice`, `/practice/:conceptSlug`, `/tutor`, `/code`, `/code/:problemSlug`, `/visual`, `/visual/lab`, `/focus`, `/progress`, `/achievements`, `/profile`, `/diagnostic`, `/request-access`
+- **Staff (Protected + RLS)**: `/faculty`, `/research`, `/industry`, `/admin`
+- **Retired prototype paths redirect cleanly**: `/dashboard`, `/student-dashboard` -> `/home`; `/adaptive-learning` -> `/roadmap`; `/learnflow` -> `/learn`; `/talk2code` -> `/code`; `/ar-learning` -> `/visual`; `/mindpulse` -> `/focus`; `/progress-board` -> `/progress`; `/select-role` -> `/request-access`.
+
+### Role Promotion Security
+
+Registration submits a `signup_intent` only (`handle_new_user()` always assigns `'student'` unconditionally and creates a pending `role_requests` row). Roles are modified exclusively server-side by an administrator via `/role-requests/review` or `/role-requests/revoke`.
+
+---
+
+## Scripts & Verification
+
+```bash
+npm run up             # Install backend venv deps & launch frontend + backend locally
+npm run up:check       # Check local dev setup without starting servers
+npm run dev            # Vite dev server on :8080 (runs SEO sitemap generation first)
+npm run build          # Production build into dist/
+npm run typecheck      # tsc --build --force tsconfig.json
+npm run lint           # ESLint across repository
+npm run verify:lab     # Verify all 23 visualiser modules & 147 operations
+npm run verify:tracker # Verify all 21 DSA Tracker topics, 448 items, & 7 Arena problems
+npm run verify         # Runs typecheck + lint + verify:lab + verify:tracker
+```
+
+Backend checks:
 
 ```bash
 cd backend
-python -m venv .venv && . .venv/Scripts/activate   # Linux/macOS: . .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env     # then fill in the keys below
-uvicorn app.main:app --reload --port 8000
-```
-
-| Variable | Needed for |
-| --- | --- |
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Everything |
-| `GEMINI_API_KEY` | Tutor, quiz generation, diagnostic, code mentor (primary AI provider) |
-| `GROK_API_KEY` | Tutor, quiz generation, diagnostic, code mentor (alternative AI provider) |
-| `HUGGINGFACE_API_KEY` | Embeddings for retrieval |
-
-At least one of `GEMINI_API_KEY` or `GROK_API_KEY` must be set for AI features to work.
-When both are configured, Gemini is the primary provider.
-
-`GET /api/health` reports exactly which of these are missing. Interactive docs at
-`/docs`.
-
-### 3. Database
-
-Apply the migrations in `supabase/migrations/` in filename order. The `20260916*` series
-onward is the current schema; the four `2025*`/`2026010*` files are the Lovable prototype's
-and are superseded by it.
-
-One migration is held back deliberately: **`20260916090500_eduverse_drop_legacy_tables.sql`
-drops the prototype's tables.** Apply it only once you have confirmed
-`20260916090400_eduverse_migrate_legacy_data.sql` moved everything you care about.
-
-### Seeded curriculum
-
-The migrations seed a real curriculum, not fixtures. Every lesson is written teaching
-material, every coding problem has hidden test cases, and every concept is wired into a
-prerequisite DAG so the roadmap has something to compute over:
-
-| Course | Code | Chapters | Concepts | Topics |
-| --- | --- | --- | --- | --- |
-| Data Structures Fundamentals | CS201 | 3 | 11 | arrays & strings, stacks, queues |
-| Linked Structures & Hashing | CS202 | 3 | 10 | linked lists, pointer techniques, hash tables |
-| Trees, Heaps & Ordered Structures | CS203 | 4 | 13 | traversal, BSTs, AVL, heaps, tries, segment/Fenwick trees |
-| Sorting & Searching | CS204 | 2 | 8 | the six sorts, the comparison bound, binary search & boundaries |
-| Graphs & Networks | CS205 | 2 | 7 | BFS/DFS, topological sort, Dijkstra, union-find, MSTs |
-| Recursion & Dynamic Programming | CS206 | 2 | 11 | call stack, recursion trees, backtracking, six classic DPs |
-| **Total** | | **16** | **60** | plus **38** coding problems |
-
-Each concept sets `visual_key` to an entry in `VISUAL_CATALOGUE`
-(`src/components/visual/catalogue.ts`), so every lesson has a matching interactive
-visualisation in the lab, and no visualisation is left without a lesson. The 49 keys used
-by CS202–CS206 are distinct, which is checked by the inventory block in
-`20261007090500_eduverse_achievements_rescale.sql` — it `RAISE WARNING`s if the published
-concept or problem counts drift from what the achievement thresholds were written for.
-
-Prerequisites cross course boundaries deliberately: a linked list depends on
-`array-fundamentals` in CS201, Dijkstra depends on `heap-operations` in CS203, and
-memoisation depends on `hash-tables` in CS202. Both sides of every edge are scoped to a
-named course, because `concepts.slug` is only `UNIQUE (chapter_id, slug)`.
-
-Lesson bodies may use `diagram:<key>` figures, but **only the 13 keys defined in
-`src/components/learning/diagrams.tsx` exist** — an unknown key renders a visible "figure
-missing" note. The CS202–CS206 lessons therefore use prose, cost tables, code and
-`:::key` / `:::pitfall` / `:::example` callouts instead, and lean on the interactive
-visualisation rather than a static SVG.
-
----
-
-## Routes
-
-Public:
-
-| Path | Page |
-| --- | --- |
-| `/` | Landing |
-| `/auth` | **Sign in only** |
-| `/register` | Student registration (the default) |
-| `/register/faculty` | Professor / teacher registration |
-| `/register/industry` | Industry professional registration |
-
-Signed in — all of these sit behind `ProtectedRoute` inside the shared app shell, and RLS
-enforces the same boundary again on every query:
-
-| Path | What it does |
-| --- | --- |
-| `/home` | Dashboard: mastery, due concepts, next action |
-| `/learn`, `/learn/:concept`, `/learn/:course/:module` | Long-form lessons with figures and worked examples |
-| `/library` | What faculty and industry contributors published, once a reviewer approved it |
-| `/updates` | Faculty announcements and open industry opportunities. Both drop off once expired or closed |
-| `/roadmap` | Prerequisite graph and sequence |
-| `/practice`, `/practice/:concept` | Quizzes targeted at weak concepts |
-| `/tutor` | AIVA — the retrieval-grounded chat tutor |
-| `/code`, `/code/:problem` | Coding problems, executed and graded server-side |
-| `/visual` | Concept visualisations |
-| `/visual/lab` | The DSA lab: **22 modules, 144 operations**, animated in three.js |
-| `/focus` | Focus sessions — measurable timing signals only |
-| `/progress`, `/achievements`, `/profile` | Counted from real attempts; progress compares repeated placement checks on shared concepts |
-| `/diagnostic` | Adaptive placement check |
-| `/request-access` | Apply for contributor access |
-
-Staff areas, gated on roles an administrator grants: `/faculty`, `/research` (authoring
-and review), `/industry` (posting opportunities), `/admin`.
-
-Those four are the four dashboards. They share one shell — header, background, theme,
-sign-out — but each carries its own rail, and each role lands somewhere different on
-sign-in: a professor arrives on their review queue, an industry account on their
-postings, an administrator on the approval queues. That is navigation, not permission:
-typing another role's path reaches `ProtectedRoute`, which asks the server, and every
-query behind it is checked again by RLS.
-
-### Retired prototype routes
-
-These now redirect rather than 404, so existing links keep working:
-`/dashboard`, `/student-dashboard` → `/home` · `/adaptive-learning` → `/roadmap` ·
-`/learnflow` → `/learn` · `/talk2code` → `/code` · `/ar-learning` → `/visual` ·
-`/mindpulse` → `/focus` · `/progress-board` → `/progress` · `/select-role` →
-`/request-access`.
-
-The prototype's AR-teaching, voice-coding and emotional-state monitoring features are
-**gone, not hidden.** MindPulse in particular displayed happiness, stress and wellbeing
-readings that no sensor produced; `/focus` replaces it with session timings that are
-actually measured.
-
----
-
-## Roles, and why a student cannot promote themselves
-
-There is one enum — `student`, `faculty`, `research_expert`, `industry_expert`, `admin` —
-and exactly one way to move between its values.
-
-Registration sends an **intent**, never a role. `/register/faculty` puts
-`signup_intent: 'faculty'` in user metadata, which is attacker-controlled by definition.
-The server's response to it is fixed:
-
-1. `handle_new_user()` writes `'student'` to `user_roles` **unconditionally**.
-2. It treats the intent as a request and inserts a **pending** row in `role_requests`.
-3. An administrator reviewing that request via `/role-requests/review` is the only thing
-   that ever changes a role.
-
-Three independent layers enforce this: the trigger's own IN-list, a CHECK constraint
-limiting `role_requests` to elevatable roles, and the **absence of any INSERT policy on
-`user_roles` that a browser can reach**. Forging an intent buys exactly what an honest
-one does — a request someone has to read. The registration forms say so on the page.
-
-`admin` has no request path at all. It is granted out-of-band by an existing admin.
-
-### Content pipeline
-
-Contributed material moves `draft → submitted → approved → published → archived`.
-Students read `published` rows and nothing else — enforced by the table's SELECT policy
-and independently by `published_contributions()`, a `SECURITY DEFINER` function that takes
-no arguments. A CHECK constraint refuses any row whose reviewer is its own author, so
-**no one can approve their own work.**
-
-Three kinds go through review — `research`, `announcement`, `opportunity` — and who may
-do what with each is a table in `backend/app/routers/content.py`, not a convention:
-
-| Kind | Authors | Reviewers |
-| --- | --- | --- |
-| `research` | faculty, research experts, industry professionals | faculty, administrators |
-| `announcement` | faculty | faculty, administrators |
-| `opportunity` | industry professionals | faculty, administrators |
-
-Announcements and opportunities additionally go live on their own terms: a notice stops
-being shown once its `expires_at` has passed, and a listing stops being shown once its
-`deadline` has. `published_announcements()` and `published_opportunities()` apply that
-filter server-side, so a count a student reads is a count of things they can still act
-on. Nothing on the student side falls back to example data — an empty table means an
-empty section that says so.
-
-Course material is the exception to the review workflow: `course`, `chapter`, `concept`
-and `problem` are authored and published directly by faculty, which is what the seed
-migrations themselves do.
-
----
-
-## Scripts
-
-```bash
-npm run dev          # dev server on :8080 (regenerates sitemap/robots first)
-npm run build        # production build
-npm run typecheck    # tsc --build --force tsconfig.json
-npm run lint         # eslint .
-npm run verify:lab   # executes every DSA lab algorithm and checks the results
-```
-
-`npm run typecheck` must be used rather than `tsc --noEmit`. The root `tsconfig.json` is
-`"files": []` plus project references, so a bare `--noEmit` against it checks **nothing**
-and exits 0.
-
-`npm run verify:lab` runs the lab's algorithms in Node and checks them against
-independently-known answers — sorts come out sorted, BST in-order traversal ascends, heaps
-hold the heap property, segment trees agree with brute force, N-Queens returns the
-textbook solution counts. The algorithm layer lives under
-`src/components/visual/lab/algorithms/` precisely so it can be executed without a browser.
-
-`predev` and `prebuild` run `scripts/generate-seo.ts`, which writes `public/sitemap.xml`
-and `public/robots.txt` from `SITE_URL`. Editing those two files by hand does nothing;
-they are overwritten on every build.
-
----
-
-## Layout
-
-```
-src/
-  pages/              One file per route
-  pages/auth/         The three registration forms
-  components/auth/    Shared sign-in and registration pieces (fields, validation, shell)
-  components/visual/lab/
-    algorithms/         Pure frame generators — no DOM, runnable in Node
-    renderers/          three.js scene painters
-    modules/            22 module definitions: 144 ops, params, pseudocode, complexity
-  hooks/              useAuth, useUserRole
-  integrations/supabase/
-backend/              FastAPI — see backend/README.md
-supabase/
-  migrations/         Schema, RLS, SECURITY DEFINER functions, seed curriculum
-  functions/          Deno Edge Functions (alternative deployment, same contract)
-scripts/              SEO generation, icon generation, lab verification
+.\.venv\Scripts\python.exe -m compileall -q app
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
 ---
 
-## Before you trust a change
+## Project Layout
 
-This repository was generated by Lovable and has since been substantially rewritten —
-duplicate dashboards collapsed into one canonical route per capability, unguarded pages
-put behind `ProtectedRoute`, fake metrics deleted, and the server layer moved from
-browser-held keys to FastAPI. Treat the three checks as mandatory rather than optional:
-
-```bash
-npm run typecheck && npm run lint && npm run verify:lab
+```text
+.
+├── .env.example              Unified single-file environment template (Vercel + Render)
+├── vercel.json               Vercel Vite build & SPA rewrite configuration
+├── render.yaml               Render Python Web Service Blueprint
+├── src/
+│   ├── pages/                Route pages (Home, Learn, Practice, CodingLab, Visual, Admin, ...)
+│   ├── components/
+│   │   ├── layout/           AppShell (role-scoped sidebar & persistent focus indicator)
+│   │   ├── practice/         Full-screen DSA Tracker, Practice Arena, Pattern Guides, Heatmap
+│   │   ├── tutor/            AIVA Corner Widget
+│   │   └── visual/lab/       3D Three.js algorithms, renderers, and 23 module specs
+│   ├── hooks/                useAuth, useUserRole, useFocusSession, useLearning, ...
+│   └── integrations/supabase/
+├── backend/
+│   ├── .python-version       Pinned Python 3.12.8 for Render
+│   ├── requirements.txt      FastAPI & Pydantic dependencies
+│   ├── app/
+│   │   ├── routers/          37 FastAPI endpoints across 9 router modules
+│   │   └── services/         Gemini, Grok, Hugging Face embeddings, decay, grader sandbox
+│   └── tests/                Backend API unittest suite
+├── supabase/
+│   ├── migrations/           Postgres schema, RLS policies, SECURITY DEFINER RPCs, seeds
+│   └── functions/            Deno Edge Function fallback path
+└── scripts/                  dev-up.mjs, generate-seo.ts, verify-lab.ts, verify-tracker.ts
 ```
 
-The decay formula is implemented in **four** places, because four runtimes need it:
-`20260916090100_eduverse_core_schema.sql` (`concept_decay_risk()`),
-`supabase/functions/_shared/decay.ts`, `src/lib/mastery.ts`, and
-`backend/app/services/decay.py`. Each file's header says so. Change one, change all four.
-
-Likewise, `supabase/functions/` and `backend/` implement the same contract. A fix to one
-belongs in the other, or one of them should be deleted.
+> **Note on shared logic:** The concept-decay formula lives in four places (`supabase/migrations/20260916090100_eduverse_core_schema.sql`, `supabase/functions/_shared/decay.ts`, `src/lib/mastery.ts`, and `backend/app/services/decay.py`) — keep them synchronized if modified.

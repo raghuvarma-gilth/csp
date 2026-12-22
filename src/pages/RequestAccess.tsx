@@ -61,6 +61,7 @@ const RequestAccess = () => {
   const [requestedRole, setRequestedRole] = useState<RequestableRole>("faculty");
   const [justification, setJustification] = useState("");
   const [institution, setInstitution] = useState("");
+  const [designation, setDesignation] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -71,7 +72,7 @@ const RequestAccess = () => {
     event.preventDefault();
     setError(null);
     setPending(true);
-    const result = await submitRoleRequest({ requestedRole, justification, institution });
+    const result = await submitRoleRequest({ requestedRole, justification, institution, designation });
     setPending(false);
     if (result.error) {
       setError(result.error);
@@ -208,6 +209,19 @@ const RequestAccess = () => {
                   onChange={(event) => setInstitution(event.target.value)}
                   maxLength={120}
                   placeholder="Where you teach, research or work"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="designation" className="text-xs">
+                  Department or job title
+                </Label>
+                <Input
+                  id="designation"
+                  value={designation}
+                  onChange={(event) => setDesignation(event.target.value)}
+                  maxLength={160}
+                  placeholder="e.g. Professor, Software Engineer, Researcher"
                 />
               </div>
 

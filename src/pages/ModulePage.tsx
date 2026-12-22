@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  CheckCircle2,
   Clock,
   Code2,
   Layers,
@@ -13,7 +14,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useCurriculum, useMastery, useModule, usePrerequisites } from "@/hooks/useLearning";
+import {
+  useCurriculum,
+  useMastery,
+  useModule,
+  usePrerequisites,
+  useReadConcepts,
+  useToggleConceptRead,
+} from "@/hooks/useLearning";
 import { MasteryBar, ProgressRing } from "@/components/learning/primitives";
 import { ModuleCover, moduleArt } from "@/components/learning/moduleArt";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
@@ -55,6 +63,8 @@ const ModulePage = () => {
   const mastery = useMastery();
   const prerequisites = usePrerequisites();
   const curriculum = useCurriculum();
+  const readConcepts = useReadConcepts();
+  const toggleRead = useToggleConceptRead();
 
   const titleById = useMemo(() => {
     const map = new Map<string, string>();
@@ -222,6 +232,7 @@ const ModulePage = () => {
               <ol className="space-y-2.5">
                 {concepts.map((concept, position) => {
                   const record = mastery.data?.get(concept.id);
+                  const isRead = readConcepts.data?.has(concept.id) ?? false;
                   const measured = (record?.attempts ?? 0) > 0;
                   const blockers = lockedBy.get(concept.id);
                   const conceptProblems = problemsByConcept.get(concept.id) ?? [];
@@ -237,7 +248,7 @@ const ModulePage = () => {
                             "mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full border text-xs font-semibold tabular-nums",
                             (record?.mastery ?? 0) >= CONFIDENT
                               ? "border-success/40 bg-success/10 text-success"
-                              : measured
+                              : measured || isRead
                                 ? "border-primary/40 bg-primary/10 text-primary"
                                 : "border-border bg-muted text-muted-foreground",
                           )}
@@ -251,6 +262,15 @@ const ModulePage = () => {
                             <Badge variant="outline" className="shrink-0 text-[10px]">
                               {DIFFICULTY_LABEL[concept.difficulty] ?? `Level ${concept.difficulty}`}
                             </Badge>
+                            {isRead ? (
+                              <Badge
+                                variant="outline"
+                                className="shrink-0 border-success/40 bg-success/10 text-[10px] text-success"
+                              >
+                                <CheckCircle2 className="mr-1 h-2.5 w-2.5" aria-hidden />
+                                Read
+                              </Badge>
+                            ) : null}
                             <span className="text-[11px] text-muted-foreground">
                               {concept.estimated_minutes} min
                             </span>
@@ -267,7 +287,7 @@ const ModulePage = () => {
                             </p>
                           ) : null}
 
-                          <div className="mt-2.5 flex items-center gap-3">
+                          <div className="mt-2.5 flex flex-wrap items-center gap-3">
                             <MasteryBar
                               value={record?.mastery ?? 0}
                               unmeasured={!measured}
@@ -286,10 +306,30 @@ const ModulePage = () => {
                           </div>
                         </div>
 
-                        <ArrowRight
-                          className="mt-1 h-4 w-4 shrink-0 self-start text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
-                          aria-hidden
-                        />
+                        <div className="flex shrink-0 items-start gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={isRead ? "secondary" : "outline"}
+                            disabled={toggleRead.isPending}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              toggleRead.mutate({ conceptId: concept.id, read: !isRead });
+                            }}
+                            className={cn(
+                              "h-8 text-xs",
+                              isRead && "border border-success/40 bg-success/10 text-success hover:bg-success/15",
+                            )}
+                          >
+                            <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                            {isRead ? "Read" : "Mark as read"}
+                          </Button>
+                          <ArrowRight
+                            className="mt-2 h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                            aria-hidden
+                          />
+                        </div>
                       </Link>
                     </li>
                   );

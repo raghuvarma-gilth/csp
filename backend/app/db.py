@@ -69,12 +69,15 @@ class Database:
                 code="supabase_not_configured",
             )
         bearer = self._token or settings.supabase_service_role_key
-        return {
-            "apikey": settings.supabase_anon_key,
-            "Authorization": f"Bearer {bearer}",
+        apikey = settings.supabase_anon_key if self._token else settings.supabase_service_role_key
+        headers = {
+            "apikey": apikey,
             "Content-Type": "application/json",
             "Accept": "application/json",
         }
+        if self._token or not bearer.startswith("sb_secret_"):
+            headers["Authorization"] = f"Bearer {bearer}"
+        return headers
 
     async def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         headers = {**self._headers, **kwargs.pop("headers", {})}
@@ -88,6 +91,14 @@ class Database:
                 pg_code = payload.get("code", "")
             except ValueError:
                 detail, pg_code = response.text, ""
+
+            if self._token is None and response.status_code == 401:
+                raise PublicError(
+                    f"Supabase rejected SUPABASE_SERVICE_ROLE_KEY in backend/.env ({detail}). "
+                    "Replace it with the project's service_role key from Supabase Dashboard -> Settings -> API.",
+                    status=503,
+                    code="supabase_service_key_invalid",
+                )
 
             # 23505 unique_violation / 23514 check_violation are the two the
             # application actually expects; they are surfaced with their codes so

@@ -137,6 +137,13 @@ export function graphGenerateFrames(count: number, components: number, ctx: LabC
   return [
     graphFrame(
       nodesOf(g),
+      [],
+      {},
+      `Place ${g.count} vertices evenly around a circle.`,
+      0,
+    ),
+    graphFrame(
+      nodesOf(g),
       edgesOf(g, { weighted: true }),
       {},
       `${g.count} vertices, ${g.edges.length} weighted edges, ${groups} component${groups === 1 ? "" : "s"}. Every other graph operation runs on this graph until you generate a new one.`,

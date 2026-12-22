@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Eye, EyeOff, Info, Keyboard, Play, Square, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,10 +13,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useCurriculum, useRefreshLearningState } from "@/hooks/useLearning";
+import { useCurriculum } from "@/hooks/useLearning";
+import {
+  FOCUS_TARGETS,
+  formatFocusDuration,
+  useFocusSession,
+} from "@/hooks/useFocusSession";
 import { PageHeader, StatTile } from "@/components/learning/primitives";
-import { EmptyState, ErrorState, LoadingState } from "@/components/states";
-import { apiTarget, callFunction, getJson } from "@/lib/api";
+import { EmptyState, ErrorState, LoadingState, ConfigNotice } from "@/components/states";
+import { apiTarget, getJson } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 /**
@@ -39,33 +44,6 @@ import { cn } from "@/lib/utils";
  * on screen. It is not a measure of attention, and the copy says so rather than
  * letting a number imply more than it knows.
  */
-
-const TARGETS = [15, 25, 45, 60, 90];
-
-const formatDuration = (seconds: number) => {
-  const total = Math.max(0, Math.round(seconds));
-  const minutes = Math.floor(total / 60);
-  const rest = total % 60;
-  return `${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
-};
-
-interface StartResponse {
-  sessionId: string;
-  startedAt: string;
-  targetMinutes: number;
-  closedStale: number;
-}
-
-interface StopResponse {
-  sessionId: string;
-  presentSeconds: number;
-  elapsedSeconds: number;
-  awayEvents: number;
-  interactionCount: number;
-  durationMinutes: number;
-  completed: boolean;
-  presentPercent: number | null;
-}
 
 interface HistoryRow {
   id: string;
@@ -92,23 +70,24 @@ interface HistoryResponse {
 
 const FocusSession = () => {
   const curriculum = useCurriculum();
-  const refreshLearningState = useRefreshLearningState();
-
-  const [targetMinutes, setTargetMinutes] = useState(25);
-  const [conceptId, setConceptId] = useState("none");
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [startedAt, setStartedAt] = useState<number | null>(null);
-  const [summary, setSummary] = useState<StopResponse | null>(null);
-
-  /* Counters live in refs so a keystroke does not re-render the page; the
-     display reads from them once a second. */
-  const present = useRef(0);
-  const away = useRef(0);
-  const interactions = useRef(0);
-  const lastInteraction = useRef(0);
-
-  /** Bumped once a second purely to redraw counters that live in refs. */
-  const [, redraw] = useState(0);
+  const {
+    targetMinutes,
+    setTargetMinutes,
+    conceptId,
+    setConceptId,
+    sessionId,
+    summary,
+    presentSeconds,
+    awayEvents,
+    interactionCount,
+    elapsedSeconds,
+    startSession,
+    starting,
+    startError,
+    stopSession,
+    stopping,
+    stopError,
+  } = useFocusSession();
 
   const concepts = useMemo(
     () =>
@@ -126,95 +105,22 @@ const FocusSession = () => {
     queryFn: () => getJson<HistoryResponse>("focus/history"),
   });
 
-  const counters = useCallback(
-    () => ({
-      sessionId: sessionId!,
-      presentSeconds: Math.round(present.current),
-      awayEvents: away.current,
-      interactionCount: interactions.current,
-    }),
-    [sessionId],
-  );
-
-  const start = useMutation({
-    mutationFn: () =>
-      callFunction<StartResponse>("focus/start", {
-        targetMinutes,
-        conceptId: conceptId === "none" ? null : conceptId,
-        cameraEnabled: false,
-      }),
-    onSuccess: (data) => {
-      present.current = 0;
-      away.current = 0;
-      interactions.current = 0;
-      setSummary(null);
-      setSessionId(data.sessionId);
-      setStartedAt(Date.parse(data.startedAt) || Date.now());
-    },
-  });
-
-  const progress = useMutation({
-    mutationFn: () => callFunction<{ presentSeconds: number }>("focus/progress", counters()),
-  });
-
-  const stop = useMutation({
-    mutationFn: () => callFunction<StopResponse>("focus/stop", counters()),
-    onSuccess: (data) => {
-      setSummary(data);
-      setSessionId(null);
-      setStartedAt(null);
-      refreshLearningState();
-      void history.refetch();
-    },
-  });
-
-  /* ------------------------------------------------------------ measurement */
-  useEffect(() => {
-    if (!sessionId) return;
-
-    const onVisibility = () => {
-      if (document.visibilityState === "hidden") away.current += 1;
-    };
-    const onInteract = () => {
-      const stamp = Date.now();
-      if (stamp - lastInteraction.current < 1000) return;
-      lastInteraction.current = stamp;
-      interactions.current += 1;
-    };
-
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("keydown", onInteract);
-    window.addEventListener("pointerdown", onInteract);
-    window.addEventListener("scroll", onInteract, { passive: true });
-
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") present.current += 1;
-      redraw((value) => value + 1);
-    }, 1000);
-
-    return () => {
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("keydown", onInteract);
-      window.removeEventListener("pointerdown", onInteract);
-      window.removeEventListener("scroll", onInteract);
-      window.clearInterval(timer);
-    };
-  }, [sessionId]);
-
-  /* A checkpoint every half minute, so a closed laptop loses at most that. */
-  useEffect(() => {
-    if (!sessionId) return;
-    const timer = window.setInterval(() => progress.mutate(), 30_000);
-    return () => window.clearInterval(timer);
-    // `progress` is a stable mutation object from react-query.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId]);
-
   if (curriculum.isLoading) return <LoadingState label="Loading…" />;
 
-  const elapsed = startedAt ? (Date.now() - startedAt) / 1000 : 0;
+  if (apiTarget !== "python") {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          eyebrow="Focus session"
+          title="Time you actually spent"
+          description="A timer that only counts while this tab is on screen, plus a record of how often you left it."
+        />
+        <ConfigNotice message="Focus sessions talk to the EduVerse API server, which is not configured in this build. Set VITE_API_URL to the address of the backend and reload." />
+      </div>
+    );
+  }
+
   const targetSeconds = targetMinutes * 60;
-  const presentSeconds = present.current;
   const reached = presentSeconds >= targetSeconds;
 
   /* ----------------------------------------------------------------- running */
@@ -223,8 +129,8 @@ const FocusSession = () => {
       <div className="mx-auto max-w-2xl space-y-5">
         <PageHeader
           eyebrow="Focus session"
-          title={formatDuration(presentSeconds)}
-          description={`Present time out of a ${targetMinutes}-minute target. The clock only advances while this tab is on screen.`}
+          title={formatFocusDuration(presentSeconds)}
+          description={`Present time out of a ${targetMinutes}-minute target. The clock keeps running while you browse other sections in this tab.`}
         />
 
         <Progress value={Math.min((presentSeconds / targetSeconds) * 100, 100)} className="h-2" />
@@ -232,25 +138,25 @@ const FocusSession = () => {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <StatTile
             label="Elapsed"
-            value={formatDuration(elapsed)}
+            value={formatFocusDuration(elapsedSeconds)}
             hint="Wall clock since start"
             icon={<Timer className="h-4 w-4" aria-hidden />}
           />
           <StatTile
             label="Present"
-            value={formatDuration(presentSeconds)}
+            value={formatFocusDuration(presentSeconds)}
             hint="Tab visible"
             icon={<Eye className="h-4 w-4" aria-hidden />}
           />
           <StatTile
             label="Away"
-            value={String(away.current)}
-            hint={away.current === 1 ? "time the tab was hidden" : "times the tab was hidden"}
+            value={String(awayEvents)}
+            hint={awayEvents === 1 ? "time the tab was hidden" : "times the tab was hidden"}
             icon={<EyeOff className="h-4 w-4" aria-hidden />}
           />
           <StatTile
             label="Interactions"
-            value={String(interactions.current)}
+            value={String(interactionCount)}
             hint="Keys, clicks, scrolls"
             icon={<Keyboard className="h-4 w-4" aria-hidden />}
           />
@@ -264,12 +170,12 @@ const FocusSession = () => {
           </Card>
         ) : null}
 
-        {stop.error ? <ErrorState error={stop.error} onRetry={() => stop.mutate()} /> : null}
+        {stopError ? <ErrorState error={stopError} onRetry={stopSession} /> : null}
 
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => stop.mutate()} disabled={stop.isPending} variant="destructive">
+          <Button onClick={stopSession} disabled={stopping} variant="destructive">
             <Square className="mr-2 h-4 w-4" aria-hidden />
-            {stop.isPending ? "Saving…" : "End session"}
+            {stopping ? "Saving…" : "End session"}
           </Button>
           <Button asChild variant="outline">
             <Link to="/learn">Open the curriculum in this tab</Link>
@@ -302,13 +208,13 @@ const FocusSession = () => {
               {summary.completed ? "Target reached" : "Session ended early"}
             </CardTitle>
             <CardDescription className="text-xs">
-              {formatDuration(summary.presentSeconds)} present out of{" "}
-              {formatDuration(summary.elapsedSeconds)} elapsed
+              {formatFocusDuration(summary.presentSeconds)} present out of{" "}
+              {formatFocusDuration(summary.elapsedSeconds)} elapsed
               {summary.presentPercent !== null ? ` · ${summary.presentPercent}% of the session` : ""}
             </CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <StatTile label="Present" value={formatDuration(summary.presentSeconds)} />
+            <StatTile label="Present" value={formatFocusDuration(summary.presentSeconds)} />
             <StatTile label="Away events" value={String(summary.awayEvents)} />
             <StatTile label="Interactions" value={String(summary.interactionCount)} />
             <StatTile label="Duration" value={`${summary.durationMinutes} min`} />
@@ -331,7 +237,7 @@ const FocusSession = () => {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {TARGETS.map((minutes) => (
+                  {FOCUS_TARGETS.map((minutes) => (
                     <SelectItem key={minutes} value={String(minutes)}>
                       {minutes} minutes
                     </SelectItem>
@@ -360,11 +266,11 @@ const FocusSession = () => {
             </div>
           </div>
 
-          {start.error ? <ErrorState error={start.error} onRetry={() => start.mutate()} /> : null}
+          {startError ? <ErrorState error={startError} onRetry={startSession} /> : null}
 
-          <Button size="lg" onClick={() => start.mutate()} disabled={start.isPending}>
+          <Button size="lg" onClick={startSession} disabled={starting}>
             <Play className="mr-2 h-4 w-4" aria-hidden />
-            {start.isPending ? "Starting…" : "Start the timer"}
+            {starting ? "Starting…" : "Start the timer"}
           </Button>
 
           <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
@@ -425,7 +331,8 @@ const FocusSession = () => {
                           {new Date(row.started_at).toLocaleString()}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {formatDuration(row.present_seconds)} present · target {row.target_minutes}{" "}
+                          {formatFocusDuration(row.present_seconds)} present · target{" "}
+                          {row.target_minutes}{" "}
                           min · {row.away_events} away · {row.interaction_count} interactions
                         </p>
                       </div>

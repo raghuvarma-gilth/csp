@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from "react";
-import { AlertCircle, Building2, Eye, EyeOff, Lock, Mail, User as UserIcon } from "lucide-react";
+import { AlertCircle, Briefcase, Building2, Eye, EyeOff, FileText, Lock, Mail, User as UserIcon } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 /**
  * The form controls shared by sign-in and all three registration forms.
@@ -187,6 +188,59 @@ export const InstitutionField = ({
       className="h-11"
     />
     <p className="text-[11px] leading-relaxed text-muted-foreground">{help}</p>
+  </div>
+);
+
+export const DesignationField = ({
+  label,
+  placeholder,
+  value,
+  onChange,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+}) => (
+  <div className="space-y-1.5">
+    <FieldLabel htmlFor="designation" icon={Briefcase} optional>
+      {label}
+    </FieldLabel>
+    <Input
+      id="designation"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      maxLength={160}
+      autoComplete="organization-title"
+      placeholder={placeholder}
+      className="h-11"
+    />
+  </div>
+);
+
+export const DetailsField = ({
+  label,
+  placeholder,
+  value,
+  onChange,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+}) => (
+  <div className="space-y-1.5">
+    <FieldLabel htmlFor="requestDetails" icon={FileText} optional>
+      {label}
+    </FieldLabel>
+    <Textarea
+      id="requestDetails"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      maxLength={1200}
+      rows={3}
+      placeholder={placeholder}
+    />
   </div>
 );
 

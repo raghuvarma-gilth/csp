@@ -1,6 +1,6 @@
 import { preflight, handleError, json, PublicError } from "../_shared/http.ts";
 import { adminClient, requireUser } from "../_shared/supabase.ts";
-import { generateJson, geminiConfigured } from "../_shared/gemini.ts";
+import { generateJson, aiConfigured } from "../_shared/ai.ts";
 import { embedOne, embeddingsConfigured } from "../_shared/embeddings.ts";
 
 /**
@@ -66,9 +66,9 @@ Deno.serve(async (req) => {
   if (pre) return pre;
 
   try {
-    if (!geminiConfigured()) {
+    if (!aiConfigured()) {
       throw new PublicError(
-        "The AI tutor is not configured yet. An administrator needs to add a Gemini API key to this project.",
+        "The AI tutor is not configured yet. An administrator needs to add a Gemini or Grok API key to this project.",
         503,
         "ai_not_configured",
       );
@@ -220,7 +220,14 @@ Deno.serve(async (req) => {
 
     // --- Persist -----------------------------------------------------------
     await db.from("ai_messages").insert([
-      { conversation_id: conversationId, user_id: user.id, role: "user", content: message, grounded: false },
+      {
+        conversation_id: conversationId,
+        user_id: user.id,
+        role: "user",
+        content: message,
+        grounded: false,
+        sources: [],
+      },
       {
         conversation_id: conversationId,
         user_id: user.id,

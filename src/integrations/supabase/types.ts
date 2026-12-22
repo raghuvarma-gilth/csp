@@ -1396,6 +1396,10 @@ export type Database = {
         Row: {
           avatar_url: string | null
           bio: string | null
+          blocked_at: string | null
+          blocked_by: string | null
+          blocked_reason: string | null
+          blocked_until: string | null
           created_at: string
           display_name: string | null
           id: string
@@ -1409,6 +1413,10 @@ export type Database = {
         Insert: {
           avatar_url?: string | null
           bio?: string | null
+          blocked_at?: string | null
+          blocked_by?: string | null
+          blocked_reason?: string | null
+          blocked_until?: string | null
           created_at?: string
           display_name?: string | null
           id?: string
@@ -1422,6 +1430,10 @@ export type Database = {
         Update: {
           avatar_url?: string | null
           bio?: string | null
+          blocked_at?: string | null
+          blocked_by?: string | null
+          blocked_reason?: string | null
+          blocked_until?: string | null
           created_at?: string
           display_name?: string | null
           id?: string
@@ -1704,10 +1716,14 @@ export type Database = {
       }
       role_requests: {
         Row: {
+          applicant_email: string | null
+          applicant_name: string | null
           created_at: string
+          designation: string | null
           id: string
           institution: string | null
           justification: string
+          request_details: Json
           requested_role: Database["public"]["Enums"]["app_role"]
           review_note: string | null
           reviewed_at: string | null
@@ -1717,10 +1733,14 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          applicant_email?: string | null
+          applicant_name?: string | null
           created_at?: string
+          designation?: string | null
           id?: string
           institution?: string | null
           justification: string
+          request_details?: Json
           requested_role: Database["public"]["Enums"]["app_role"]
           review_note?: string | null
           reviewed_at?: string | null
@@ -1730,10 +1750,14 @@ export type Database = {
           user_id: string
         }
         Update: {
+          applicant_email?: string | null
+          applicant_name?: string | null
           created_at?: string
+          designation?: string | null
           id?: string
           institution?: string | null
           justification?: string
+          request_details?: Json
           requested_role?: Database["public"]["Enums"]["app_role"]
           review_note?: string | null
           reviewed_at?: string | null

@@ -94,6 +94,10 @@ export interface IntentCopy {
   blurb: string;
   /** Omitted when the form does not collect one. */
   institution?: { label: string; placeholder: string; help: string };
+  /** Department, title, or current role collected on faculty/industry signup. */
+  designation?: { label: string; placeholder: string };
+  /** Experience, courses, or verification details shown to the admin reviewer. */
+  details?: { label: string; placeholder: string };
 }
 
 export const STUDENT_COPY: IntentCopy = {
@@ -110,9 +114,17 @@ export const FACULTY_COPY: IntentCopy = {
   heading: "Register as a professor or teacher",
   blurb: "Author course material for students. An administrator reviews the request before you can.",
   institution: {
-    label: "Institution",
+    label: "Institution / University",
     placeholder: "Where you teach",
-    help: "You will sign in as a student today. An administrator reviews the request and grants contributor access if it checks out.",
+    help: "Every field you enter here is sent straight to the administrator review queue (without assigning a student role).",
+  },
+  designation: {
+    label: "Department & role title",
+    placeholder: "e.g. Assistant Professor, Computer Science",
+  },
+  details: {
+    label: "Teaching & verification details",
+    placeholder: "Courses you teach, academic profile link, or what you plan to publish",
   },
 };
 
@@ -123,8 +135,16 @@ export const INDUSTRY_COPY: IntentCopy = {
   blurb:
     "Contribute real-world applications, case studies and worked code alongside the curriculum.",
   institution: {
-    label: "Company",
+    label: "Company / Organisation",
     placeholder: "Where you work",
-    help: "You will sign in as a student today. An administrator reviews the request and grants contributor access if it checks out.",
+    help: "Every field you enter here is sent straight to the administrator review queue (without assigning a student role).",
+  },
+  designation: {
+    label: "Job title & domain",
+    placeholder: "e.g. Senior Backend Engineer, Distributed Systems",
+  },
+  details: {
+    label: "Experience & contribution details",
+    placeholder: "Relevant industry experience, LinkedIn/portfolio link, or case studies you want to contribute",
   },
 };

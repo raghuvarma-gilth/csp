@@ -7,7 +7,7 @@ import { PublicError } from "./http.ts";
  * Set it with:  supabase secrets set GEMINI_API_KEY=...
  */
 
-const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.0-flash";
+const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash";
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 
 export interface GeminiTurn {

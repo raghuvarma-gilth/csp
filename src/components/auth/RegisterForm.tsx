@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/hooks/useAuth";
 import {
+  DesignationField,
+  DetailsField,
   EmailField,
   InstitutionField,
   NameField,
@@ -35,6 +37,8 @@ const RegisterForm = ({ copy }: { copy: IntentCopy }) => {
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [institution, setInstitution] = useState("");
+  const [designation, setDesignation] = useState("");
+  const [details, setDetails] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<CredentialField, string>>>({});
   const [busy, setBusy] = useState(false);
@@ -75,6 +79,8 @@ const RegisterForm = ({ copy }: { copy: IntentCopy }) => {
         displayName,
         intent: copy.intent,
         institution,
+        designation,
+        details,
       });
       if (error) {
         setProblem(readable(error.message, "signup"));
@@ -119,9 +125,9 @@ const RegisterForm = ({ copy }: { copy: IntentCopy }) => {
           <div className="rounded-xl border border-border/70 bg-muted/40 p-3 text-left">
             <p className="text-xs font-medium">Your {copy.noun} request is in the queue</p>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-              You will sign in as a student. An administrator reviews the request and grants
-              contributor access if it checks out — you will see the decision on your profile.
-              Nobody, including you, can grant that access from this screen.
+              Your {copy.noun} details have been sent to the administrator queue without assigning
+              a student role. Once an administrator approves the request, your {copy.noun} role is
+              saved to the database automatically.
             </p>
           </div>
         ) : null}
@@ -176,6 +182,24 @@ const RegisterForm = ({ copy }: { copy: IntentCopy }) => {
           />
         ) : null}
 
+        {copy.designation ? (
+          <DesignationField
+            label={copy.designation.label}
+            placeholder={copy.designation.placeholder}
+            value={designation}
+            onChange={setDesignation}
+          />
+        ) : null}
+
+        {copy.details ? (
+          <DetailsField
+            label={copy.details.label}
+            placeholder={copy.details.placeholder}
+            value={details}
+            onChange={setDetails}
+          />
+        ) : null}
+
         <ProblemAlert problem={problem} />
 
         <Button
@@ -204,7 +228,7 @@ const RegisterForm = ({ copy }: { copy: IntentCopy }) => {
         <ShieldCheck className="mt-px h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
         <span className="text-left">
           {copy.intent !== "student"
-            ? "Every new account starts as a student account. Registering here sends a request an administrator reviews — the form you filled in cannot grant the role itself."
+            ? "Registering here sends all entered details directly to the administrator review queue without assigning a student role — the form cannot grant access on its own."
             : "Every new account starts as a student account. Faculty, industry and reviewer access is granted only by an administrator, never by the browser."}
         </span>
       </p>

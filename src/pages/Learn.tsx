@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { useCurriculum, useMastery, usePrerequisites } from "@/hooks/useLearning";
+import { useCurriculum, useMastery, usePrerequisites, useReadConcepts } from "@/hooks/useLearning";
 import { ConceptCard, ModuleCard, PageHeader, ProgressRing } from "@/components/learning/primitives";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { CONFIDENT_MASTERY } from "@/lib/mastery";
@@ -41,6 +41,7 @@ const Learn = () => {
   const curriculum = useCurriculum();
   const mastery = useMastery();
   const prerequisites = usePrerequisites();
+  const readConcepts = useReadConcepts();
 
   const titleById = useMemo(() => {
     const map = new Map<string, string>();
@@ -165,6 +166,7 @@ const Learn = () => {
                         difficulty={concept.difficulty}
                         record={mastery.data?.get(concept.id)}
                         lockedBy={lockedBy.get(concept.id)}
+                        read={readConcepts.data?.has(concept.id)}
                       />
                     </div>
                   ))}

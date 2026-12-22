@@ -589,7 +589,10 @@ export const ContentEditor = ({
                     ) : null}
                   </>
                 ) : field.type === "select" ? (
-                  <Select value={value} onValueChange={setValue}>
+                  <Select
+                    value={value || (field.options?.some((o) => o.value === "") ? "none" : "")}
+                    onValueChange={setValue}
+                  >
                     <SelectTrigger id={id}>
                       <SelectValue placeholder="Choose one" />
                     </SelectTrigger>
