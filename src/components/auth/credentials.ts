@@ -49,7 +49,7 @@ export function fieldErrorsFrom(error: z.ZodError): Partial<Record<CredentialFie
  */
 export function readable(
   message: string,
-  mode: "signin" | "signup",
+  mode: "signin" | "signup" | "reset",
 ): string {
   const text = message.toLowerCase();
   if (text.includes("invalid login credentials")) {
@@ -64,6 +64,9 @@ export function readable(
   if (text.includes("rate limit") || text.includes("too many")) {
     return "Too many attempts in a short time. Wait a minute and try again.";
   }
+  if (text.includes("same password") || text.includes("should be different from the old password")) {
+    return "Choose a new password that is different from your current password.";
+  }
   /* Supabase rejects emails whose domain does not exist or does not accept mail.
      This is the most common reason a registration "does nothing" — the error is
      returned but easy to miss if it isn't explained clearly. */
@@ -71,6 +74,7 @@ export function readable(
     return "That email address was rejected by the server. Use a real email address (e.g. your university or work email) — temporary and non-existent domains are blocked.";
   }
   if (text.includes("password")) return message;
+  if (mode === "reset") return `Could not reset password: ${message}`;
   return mode === "signin"
     ? `Could not sign in: ${message}`
     : `Could not create the account: ${message}`;

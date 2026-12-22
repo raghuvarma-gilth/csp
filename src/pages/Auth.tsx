@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { Briefcase, GraduationCap, Presentation, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Briefcase, CheckCircle2, GraduationCap, KeyRound, MailCheck, Presentation, ShieldCheck } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/hooks/useAuth";
@@ -9,6 +10,7 @@ import AuthShell, { AuthCard } from "@/components/auth/AuthShell";
 import OAuthButtons from "@/components/auth/OAuthButtons";
 import { EmailField, PasswordField, ProblemAlert } from "@/components/auth/fields";
 import { credentials, fieldErrorsFrom, readable, type CredentialField } from "@/components/auth/credentials";
+import { z } from "zod";
 
 /**
  * Sign in.
@@ -50,17 +52,33 @@ const REGISTER_LINKS = [
   },
 ];
 
+const emailOnly = z.object({
+  email: credentials.shape.email,
+});
+
 const Auth = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [view, setView] = useState<"signin" | "forgot" | "reset">("signin");
+  const [resetSentTo, setResetSentTo] = useState<string | null>(null);
+  const [resetComplete, setResetComplete] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<CredentialField, string>>>({});
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<CredentialField | "confirmPassword", string>>>({});
   const [busy, setBusy] = useState(false);
 
-  const { signIn, user, isLoading: authLoading } = useAuth();
+  const { signIn, sendPasswordReset, updatePassword, isRecovery, user, isLoading: authLoading } = useAuth();
   const { role, isLoading: roleLoading } = useUserRole();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+
+  const isResetMode = isRecovery || searchParams.get("mode") === "reset" || view === "reset";
+
+  useEffect(() => {
+    if (isRecovery || searchParams.get("mode") === "reset") {
+      setView("reset");
+    }
+  }, [isRecovery, searchParams]);
 
   /* Only same-origin paths are honoured, so a crafted ?next= cannot bounce
      someone to another site with a fresh session in hand. */
@@ -72,17 +90,13 @@ const Auth = () => {
   const registerSuffix = safeNext ? `?next=${encodeURIComponent(safeNext)}` : "";
 
   /* Already signed in — including arriving back from a confirmation link.
-     An explicit ?next= wins, because the person was on their way somewhere and
-     the guard will re-check that destination anyway. Otherwise the role decides:
-     a professor signing in wants their review queue, and sending them to /home
-     only to have Home bounce them here again would be two round trips and a
-     flash of the wrong dashboard. `role` is resolved by a query, so this waits
-     rather than guessing — a null role at rest means the account has none. */
+     Pause automatic navigation while finishing a password reset so the user can
+     type their new password first. */
   const destination = safeNext ?? dashboardFor(role);
   useEffect(() => {
-    if (authLoading || roleLoading) return;
+    if (authLoading || roleLoading || isResetMode) return;
     if (user) navigate(destination, { replace: true });
-  }, [authLoading, roleLoading, user, destination, navigate]);
+  }, [authLoading, roleLoading, isResetMode, user, destination, navigate]);
 
   /* This page used to host registration behind `?mode=signup`. Anything already
      pointing at that — a bookmark, an email, a screenshot someone typed out —
@@ -120,43 +134,254 @@ const Auth = () => {
     }
   };
 
+  const submitForgot = async (event: FormEvent) => {
+    event.preventDefault();
+    setProblem(null);
+    setFieldErrors({});
+    setResetSentTo(null);
+
+    const parsed = emailOnly.safeParse({ email });
+    if (!parsed.success) {
+      setFieldErrors(fieldErrorsFrom(parsed.error));
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const { error } = await sendPasswordReset(parsed.data.email);
+      if (error) {
+        setProblem(readable(error.message, "reset"));
+      } else {
+        setResetSentTo(parsed.data.email);
+      }
+    } catch (cause) {
+      setProblem(
+        cause instanceof Error
+          ? `Could not reach the server: ${cause.message}`
+          : "Could not reach the server. Check your connection and try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitResetPassword = async (event: FormEvent) => {
+    event.preventDefault();
+    setProblem(null);
+    setFieldErrors({});
+
+    if (password.length < 6) {
+      setFieldErrors({ password: "Passwords need at least 6 characters." });
+      return;
+    }
+    if (password !== confirmPassword) {
+      setFieldErrors({ confirmPassword: "Passwords do not match." });
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const { error } = await updatePassword(password);
+      if (error) {
+        setProblem(readable(error.message, "reset"));
+      } else {
+        setResetComplete(true);
+        setPassword("");
+        setConfirmPassword("");
+        setTimeout(() => navigate(destination, { replace: true }), 1200);
+      }
+    } catch (cause) {
+      setProblem(
+        cause instanceof Error
+          ? `Could not reach the server: ${cause.message}`
+          : "Could not reach the server. Check your connection and try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const switchView = (nextView: "signin" | "forgot" | "reset") => {
+    setProblem(null);
+    setFieldErrors({});
+    setResetSentTo(null);
+    setResetComplete(false);
+    setView(nextView);
+    if (nextView !== "reset" && searchParams.get("mode") === "reset") {
+      navigate("/auth", { replace: true });
+    }
+  };
+
   return (
-    <AuthShell title="Sign in">
+    <AuthShell title={view === "forgot" ? "Reset password" : view === "reset" ? "Set new password" : "Sign in"}>
       <AuthCard>
-        <div className="space-y-1.5">
-          <h1 className="text-xl font-semibold tracking-tight">Sign in</h1>
-          <p className="text-sm text-muted-foreground">Pick up where you left off.</p>
-        </div>
+        {view === "forgot" ? (
+          <>
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => switchView("signin")}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+                Back to sign in
+              </button>
+              <h1 className="text-xl font-semibold tracking-tight">Forgot your password?</h1>
+              <p className="text-sm text-muted-foreground">
+                Enter your account email and we will send you a password reset link.
+              </p>
+            </div>
 
-        <div className="mt-6">
-          <OAuthButtons onProblem={setProblem} />
-        </div>
+            {resetSentTo ? (
+              <Alert className="mt-6 border-primary/30 bg-primary/10 text-foreground">
+                <MailCheck className="h-4 w-4 text-primary" aria-hidden />
+                <AlertDescription className="text-xs leading-relaxed">
+                  Password reset link sent to <strong>{resetSentTo}</strong>. Open the link in your inbox (or spam folder) to choose a new password.
+                </AlertDescription>
+              </Alert>
+            ) : (
+              <form onSubmit={submitForgot} className="mt-6 space-y-4" noValidate>
+                <EmailField value={email} onChange={setEmail} error={fieldErrors.email} />
+                <ProblemAlert problem={problem} />
 
-        <div className="relative my-6">
-          <Separator />
-          <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-card px-3 text-xs text-muted-foreground">
-            or continue with email
-          </span>
-        </div>
+                <Button
+                  type="submit"
+                  disabled={busy}
+                  className="gradient-primary shadow-primary h-11 w-full text-primary-foreground"
+                >
+                  {busy ? "Sending reset link…" : "Send reset link"}
+                </Button>
+              </form>
+            )}
+          </>
+        ) : view === "reset" ? (
+          <>
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => switchView("signin")}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+                Back to sign in
+              </button>
+              <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+                <KeyRound className="h-5 w-5 text-primary" aria-hidden />
+                Set a new password
+              </h1>
+              <p className="text-sm text-muted-foreground">
+                Choose a new password for your EduVerse account.
+              </p>
+            </div>
 
-        <form onSubmit={submit} className="space-y-4" noValidate>
-          <EmailField value={email} onChange={setEmail} error={fieldErrors.email} />
-          <PasswordField
-            value={password}
-            onChange={setPassword}
-            error={fieldErrors.password}
-            mode="signin"
-          />
-          <ProblemAlert problem={problem} />
+            {resetComplete ? (
+              <Alert className="mt-6 border-primary/30 bg-primary/10 text-foreground">
+                <CheckCircle2 className="h-4 w-4 text-primary" aria-hidden />
+                <AlertDescription className="text-xs leading-relaxed">
+                  Your password has been updated. Redirecting you into EduVerse…
+                </AlertDescription>
+              </Alert>
+            ) : !user ? (
+              <Alert className="mt-6" variant="destructive">
+                <AlertDescription className="text-xs leading-relaxed">
+                  This reset session has expired or is invalid. Request a new password reset link.
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => switchView("forgot")}
+                    className="mt-3 block"
+                  >
+                    Request new reset link
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            ) : (
+              <form onSubmit={submitResetPassword} className="mt-6 space-y-4" noValidate>
+                <PasswordField
+                  value={password}
+                  onChange={setPassword}
+                  error={fieldErrors.password}
+                  mode="signup"
+                />
+                <div className="space-y-1.5">
+                  <label htmlFor="confirm-password" className="text-xs font-medium text-foreground">
+                    Confirm new password
+                  </label>
+                  <input
+                    id="confirm-password"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter your new password"
+                    autoComplete="new-password"
+                    className="flex h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  />
+                  {fieldErrors.confirmPassword ? (
+                    <p className="text-xs text-destructive">{fieldErrors.confirmPassword}</p>
+                  ) : null}
+                </div>
+                <ProblemAlert problem={problem} />
 
-          <Button
-            type="submit"
-            disabled={busy}
-            className="gradient-primary shadow-primary h-11 w-full text-primary-foreground"
-          >
-            {busy ? "Signing in…" : "Sign in"}
-          </Button>
-        </form>
+                <Button
+                  type="submit"
+                  disabled={busy}
+                  className="gradient-primary shadow-primary h-11 w-full text-primary-foreground"
+                >
+                  {busy ? "Updating password…" : "Update password"}
+                </Button>
+              </form>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="space-y-1.5">
+              <h1 className="text-xl font-semibold tracking-tight">Sign in</h1>
+              <p className="text-sm text-muted-foreground">Pick up where you left off.</p>
+            </div>
+
+            <div className="mt-6">
+              <OAuthButtons onProblem={setProblem} />
+            </div>
+
+            <div className="relative my-6">
+              <Separator />
+              <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-card px-3 text-xs text-muted-foreground">
+                or continue with email
+              </span>
+            </div>
+
+            <form onSubmit={submit} className="space-y-4" noValidate>
+              <EmailField value={email} onChange={setEmail} error={fieldErrors.email} />
+              <div className="space-y-1.5">
+                <PasswordField
+                  value={password}
+                  onChange={setPassword}
+                  error={fieldErrors.password}
+                  mode="signin"
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => switchView("forgot")}
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+              </div>
+              <ProblemAlert problem={problem} />
+
+              <Button
+                type="submit"
+                disabled={busy}
+                className="gradient-primary shadow-primary h-11 w-full text-primary-foreground"
+              >
+                {busy ? "Signing in…" : "Sign in"}
+              </Button>
+            </form>
+          </>
+        )}
       </AuthCard>
 
       {/* ------------------------------------------------ the three doors ---- */}
