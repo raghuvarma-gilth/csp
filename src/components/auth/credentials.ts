@@ -49,7 +49,7 @@ export function fieldErrorsFrom(error: z.ZodError): Partial<Record<CredentialFie
  */
 export function readable(
   message: string,
-  mode: "signin" | "signup" | "reset" | "phone",
+  mode: "signin" | "signup" | "reset",
 ): string {
   const text = message.toLowerCase();
   if (text.includes("invalid login credentials")) {
@@ -64,12 +64,6 @@ export function readable(
   if (text.includes("rate limit") || text.includes("too many")) {
     return "Too many attempts in a short time. Wait a minute and try again.";
   }
-  if (text.includes("phone_provider_disabled") || text.includes("unsupported phone provider")) {
-    return "Phone SMS sign-in is not enabled in Supabase yet. Enable the Phone provider and SMS integration in Supabase Dashboard -> Authentication -> Providers -> Phone.";
-  }
-  if (text.includes("otp") && (text.includes("expired") || text.includes("invalid"))) {
-    return "That verification code is invalid or expired. Request a new OTP and try again.";
-  }
   if (text.includes("same password") || text.includes("should be different from the old password")) {
     return "Choose a new password that is different from your current password.";
   }
@@ -81,7 +75,6 @@ export function readable(
   }
   if (text.includes("password")) return message;
   if (mode === "reset") return `Could not reset password: ${message}`;
-  if (mode === "phone") return `Phone sign-in failed: ${message}`;
   return mode === "signin"
     ? `Could not sign in: ${message}`
     : `Could not create the account: ${message}`;

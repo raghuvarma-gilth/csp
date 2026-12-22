@@ -52,8 +52,6 @@ interface AuthContextType {
   signUp: (email: string, password: string, details?: SignUpDetails) => Promise<SignUpResult>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signInWithOAuth: (provider: Provider) => Promise<{ error: Error | null }>;
-  sendPhoneOtp: (phone: string) => Promise<{ error: Error | null }>;
-  verifyPhoneOtp: (phone: string, token: string) => Promise<{ error: Error | null }>;
   sendPasswordReset: (email: string) => Promise<{ error: Error | null }>;
   updatePassword: (newPassword: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
@@ -150,24 +148,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return { error: error as Error | null };
   };
 
-  const sendPhoneOtp = async (phone: string) => {
-    const normalized = phone.replace(/[\s\-()]/g, "").trim();
-    const { error } = await supabase.auth.signInWithOtp({
-      phone: normalized,
-    });
-    return { error: error as Error | null };
-  };
-
-  const verifyPhoneOtp = async (phone: string, token: string) => {
-    const normalized = phone.replace(/[\s\-()]/g, "").trim();
-    const { error } = await supabase.auth.verifyOtp({
-      phone: normalized,
-      token: token.trim(),
-      type: "sms",
-    });
-    return { error: error as Error | null };
-  };
-
   const sendPasswordReset = async (email: string) => {
     const redirectTo = `${window.location.origin}/auth?mode=reset`;
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
@@ -201,8 +181,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         signUp,
         signIn,
         signInWithOAuth,
-        sendPhoneOtp,
-        verifyPhoneOtp,
         sendPasswordReset,
         updatePassword,
         signOut,
