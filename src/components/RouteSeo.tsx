@@ -16,7 +16,10 @@ import { useLocation } from "react-router-dom";
  * preview site, quietly handing it the search ranking.
  */
 
-const SITE_URL = (import.meta.env.VITE_SITE_URL ?? "https://eduverse.example.com").replace(/\/+$/, "");
+const RAW_SITE_URL = (import.meta.env.VITE_SITE_URL as string | undefined)
+  ?.trim()
+  .replace(/^["']|["']$/g, "");
+const SITE_URL = (RAW_SITE_URL || "https://eduverse.example.com").replace(/\/+$/, "");
 const OG_IMAGE = `${SITE_URL}/og-image.jpg`;
 
 type RouteMeta = {

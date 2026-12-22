@@ -18,7 +18,8 @@ import { supabase } from "@/integrations/supabase/client";
  * who is asking — and nothing more.
  */
 
-const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "");
+const RAW_API_URL = import.meta.env.VITE_API_URL as string | undefined;
+const API_URL = RAW_API_URL?.trim().replace(/^["']|["']$/g, "").replace(/\/$/, "") || undefined;
 
 /** Which server is in use. Shown on the health screen so this is never a guess. */
 export const apiTarget = API_URL ? "python" : "edge";
