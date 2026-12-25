@@ -363,7 +363,7 @@ const Industry = () => {
 
                   <div className="flex flex-wrap items-center gap-2">
                     {moves.map((target) => {
-                      const blocked = REVIEW_TRANSITIONS.includes(target) && own;
+                      const blocked = REVIEW_TRANSITIONS.includes(target) && own && !canReview;
                       return (
                         <Button
                           key={target}

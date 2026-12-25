@@ -376,7 +376,7 @@ async def transition_content(payload: TransitionRequest, user: CurrentUserDep) -
                 status=403,
                 code="forbidden",
             )
-        if item["created_by"] == user.id:
+        if item["created_by"] == user.id and "admin" not in held:
             raise PublicError(
                 "You cannot approve or publish your own work. Another reviewer has to sign it off.",
                 status=403,

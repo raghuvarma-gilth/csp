@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/hooks/useAuth";
+import { useUserRole } from "@/hooks/useUserRole";
 import { PageHeader, StatTile } from "@/components/learning/primitives";
 import { ConfigNotice, EmptyState, ErrorState, LoadingState } from "@/components/states";
 import {
@@ -114,7 +115,9 @@ const sumColumn = (counts: Record<string, Record<string, number>>, status: strin
 
 const Faculty = () => {
   const { user } = useAuth();
+  const { role } = useUserRole();
   const queryClient = useQueryClient();
+  const isAdmin = role === "admin";
 
   const [kind, setKind] = useState<ContentKind>("concept");
   const [status, setStatus] = useState<ContentStatus | "all">("all");
@@ -332,7 +335,7 @@ const Faculty = () => {
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      {own ? (
+                      {own && !isAdmin ? (
                         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                           <ShieldAlert className="h-3.5 w-3.5 text-warning" aria-hidden />
                           You wrote this — another reviewer has to sign it off.
@@ -486,7 +489,7 @@ const Faculty = () => {
 
                     <div className="flex flex-wrap items-center gap-2">
                       {moves.map((target) => {
-                        const blocked = REVIEW_TRANSITIONS.includes(target) && own;
+                        const blocked = REVIEW_TRANSITIONS.includes(target) && own && !isAdmin;
                         return (
                           <Button
                             key={target}
@@ -506,7 +509,7 @@ const Faculty = () => {
                           </Button>
                         );
                       })}
-                      {moves.some((target) => REVIEW_TRANSITIONS.includes(target)) && own ? (
+                      {moves.some((target) => REVIEW_TRANSITIONS.includes(target)) && own && !isAdmin ? (
                         <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                           <ShieldAlert className="h-3 w-3 text-warning" aria-hidden />
                           Self-review is refused by the server, not just hidden here.

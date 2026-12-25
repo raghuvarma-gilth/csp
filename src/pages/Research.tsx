@@ -68,7 +68,8 @@ const Research = () => {
   const queryClient = useQueryClient();
 
   const configured = apiTarget === "python";
-  const canReview = role === "admin" || role === "faculty";
+  const isAdmin = role === "admin";
+  const canReview = isAdmin || role === "faculty";
 
   const [status, setStatus] = useState<ContentStatus | "all">("all");
   /* null until the person touches the switch. `role` is null on the first
@@ -300,7 +301,7 @@ const Research = () => {
 
                   <div className="flex flex-wrap items-center gap-2">
                     {moves.map((target) => {
-                      const blocked = REVIEW_TRANSITIONS.includes(target) && own;
+                      const blocked = REVIEW_TRANSITIONS.includes(target) && own && !isAdmin;
                       return (
                         <Button
                           key={target}

@@ -76,6 +76,45 @@ class BackendApiTests(unittest.TestCase):
         self.assertEqual(ok_res.json().get("program_output"), "0 1\n")
         fake_http.post.assert_awaited_once()
 
+    def test_admin_can_approve_own_opportunity_while_non_admin_blocked(self) -> None:
+        app.dependency_overrides[require_user] = lambda: CurrentUser(
+            id="author-1", email="admin@example.com", token="fake-token"
+        )
+
+        fake_db = MagicMock()
+        fake_db.maybe_single = AsyncMock(
+            return_value={
+                "id": "opp-1",
+                "title": "Summer Internship",
+                "status": "submitted",
+                "created_by": "author-1",
+            }
+        )
+        fake_db.update = AsyncMock(return_value=[])
+
+        with (
+            patch("app.routers.content.admin_db", return_value=fake_db),
+            patch("app.auth.roles_of", AsyncMock(return_value={"faculty"})),
+        ):
+            non_admin_res = self.client.post(
+                "/api/content/transition",
+                json={"kind": "opportunity", "id": "opp-1", "to": "approved"},
+            )
+        self.assertEqual(non_admin_res.status_code, 403)
+        self.assertEqual(non_admin_res.json().get("code"), "self_review")
+
+        with (
+            patch("app.routers.content.admin_db", return_value=fake_db),
+            patch("app.auth.roles_of", AsyncMock(return_value={"admin"})),
+        ):
+            admin_res = self.client.post(
+                "/api/content/transition",
+                json={"kind": "opportunity", "id": "opp-1", "to": "approved"},
+            )
+        self.assertEqual(admin_res.status_code, 200)
+        self.assertEqual(admin_res.json().get("status"), "approved")
+        fake_db.update.assert_awaited_once()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
