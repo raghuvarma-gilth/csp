@@ -251,7 +251,7 @@ const Aptitude = () => {
                 Real-Time Company Placement Exam Session
               </h2>
               <p className="max-w-3xl text-xs leading-relaxed text-muted-foreground">
-                Simulate an actual timed company assessment battery across all 8 cognitive patterns. No hints, no reset, strict per-question clock with auto-advance, tab-switch integrity monitoring, and fresh procedurally generated puzzles across every difficulty range.
+                Simulate an actual timed company assessment battery across all 8 cognitive patterns. No hints, no reset, strict per-question clock with auto-advance, fresh procedurally generated puzzles across every difficulty range, and zero-tolerance proctoring (switching tabs, losing window focus, or pressing Esc immediately auto-submits the exam).
               </p>
             </div>
 
@@ -336,9 +336,11 @@ const Aptitude = () => {
                   </div>
                   <p className="mt-1 text-[11px] text-muted-foreground">
                     {examHistory[0].packName} • {examHistory[0].rangeLabel} •{" "}
-                    {examHistory[0].flaggedIntegrity
-                      ? "Integrity Flagged"
-                      : `${examHistory[0].tabViolations} tab warnings`}
+                    {examHistory[0].terminationReason
+                      ? examHistory[0].terminationReason
+                      : examHistory[0].flaggedIntegrity
+                        ? "Integrity Flagged"
+                        : "Clean Proctoring"}
                   </p>
                 </div>
               )}

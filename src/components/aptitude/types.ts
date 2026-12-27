@@ -147,5 +147,6 @@ export interface PlacementExamReport {
   totalTimeSeconds: number;
   tabViolations: number;
   flaggedIntegrity: boolean;
+  terminationReason?: string;
   rounds: ExamRoundRecord[];
 }

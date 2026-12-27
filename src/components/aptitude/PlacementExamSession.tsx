@@ -201,8 +201,6 @@ interface PlacementExamSessionProps {
   onClose: () => void;
 }
 
-const MAX_VIOLATIONS = 3;
-
 export function PlacementExamSession({
   pack,
   range,
@@ -214,13 +212,13 @@ export function PlacementExamSession({
   const [results, setResults] = useState<ExamRoundRecord[]>([]);
   const [totalSeconds, setTotalSeconds] = useState(0);
   const [violations, setViolations] = useState(0);
-  const [focusWarning, setFocusWarning] = useState<string | null>(null);
   const [transitionBanner, setTransitionBanner] = useState<ExamRoundRecord | null>(null);
   const [finalReport, setFinalReport] = useState<PlacementExamReport | null>(null);
 
   const finalizedRef = useRef(false);
   const roundHandledRef = useRef<number>(-1);
   const mountedAtRef = useRef<number>(Date.now());
+  const wasFullscreenRef = useRef<boolean>(false);
   const resultsRef = useRef<ExamRoundRecord[]>([]);
   const violationsRef = useRef(0);
   const totalSecondsRef = useRef(0);
@@ -229,20 +227,30 @@ export function PlacementExamSession({
   violationsRef.current = violations;
   totalSecondsRef.current = totalSeconds;
 
-  // Attempt browser fullscreen once exam session opens (graceful if denied)
-  useEffect(() => {
+  const enterFullscreen = useCallback(() => {
     const el = document.documentElement;
     if (el.requestFullscreen && !document.fullscreenElement) {
-      el.requestFullscreen().catch(() => {
-        // Browser may block automatic fullscreen; portal overlay already fills viewport
-      });
+      el.requestFullscreen()
+        .then(() => {
+          wasFullscreenRef.current = true;
+        })
+        .catch(() => {
+          // Browser may block automatic fullscreen; portal overlay still locks viewport
+        });
+    } else if (document.fullscreenElement) {
+      wasFullscreenRef.current = true;
     }
+  }, []);
+
+  // Attempt browser fullscreen once exam session opens (graceful if denied)
+  useEffect(() => {
+    enterFullscreen();
     return () => {
       if (document.fullscreenElement && document.exitFullscreen) {
         document.exitFullscreen().catch(() => {});
       }
     };
-  }, []);
+  }, [enterFullscreen]);
 
   // Overall exam clock
   useEffect(() => {
@@ -252,9 +260,13 @@ export function PlacementExamSession({
   }, [finalReport]);
 
   const finishExam = useCallback(
-    (completedRounds: ExamRoundRecord[], flagged: boolean) => {
+    (completedRounds: ExamRoundRecord[], flagged: boolean, terminationReason?: string) => {
       if (finalizedRef.current) return;
       finalizedRef.current = true;
+
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
 
       const passedCount = completedRounds.filter((r) => r.status === "passed").length;
       const totalRounds = queue.length;
@@ -273,6 +285,7 @@ export function PlacementExamSession({
         totalTimeSeconds: totalSecondsRef.current,
         tabViolations: violationsRef.current,
         flaggedIntegrity: flagged,
+        terminationReason,
         rounds: completedRounds,
       };
       setFinalReport(report);
@@ -281,50 +294,63 @@ export function PlacementExamSession({
     [queue.length, pack.id, pack.name, range.id, range.label, onSaveReport],
   );
 
-  // Strict proctoring: detect tab switches & window focus loss
+  // Zero-tolerance strict proctoring: pressing Esc, exiting fullscreen, or switching tab/window immediately auto-submits the exam
   useEffect(() => {
     if (finalReport) return;
 
-    const recordViolation = (reason: string) => {
-      // Ignore first 1.2s after mount/fullscreen transition
-      if (Date.now() - mountedAtRef.current < 1200) return;
+    const autoSubmitOnViolation = (reason: string) => {
       if (finalizedRef.current) return;
 
       const next = violationsRef.current + 1;
       violationsRef.current = next;
       setViolations(next);
-      setFocusWarning(`${reason} (${next}/${MAX_VIOLATIONS} proctoring warnings)`);
 
-      if (next >= MAX_VIOLATIONS) {
-        const remainingRounds: ExamRoundRecord[] = queue.slice(resultsRef.current.length).map((q) => {
-          const meta = COGNITIVE_GAMES.find((g) => g.id === q.gameId)!;
-          return {
-            gameId: q.gameId,
-            gameTitle: meta.title,
-            levelUsed: q.level,
-            rangeLabel: q.rangeLabel,
-            status: "timeout",
-            stars: 0,
-            timeSeconds: 0,
-            summary: "Auto-terminated due to 3 tab/focus violations",
-          };
-        });
-        finishExam([...resultsRef.current, ...remainingRounds], true);
-      }
+      const remainingRounds: ExamRoundRecord[] = queue.slice(resultsRef.current.length).map((q) => {
+        const meta = COGNITIVE_GAMES.find((g) => g.id === q.gameId)!;
+        return {
+          gameId: q.gameId,
+          gameTitle: meta.title,
+          levelUsed: q.level,
+          rangeLabel: q.rangeLabel,
+          status: "timeout",
+          stars: 0,
+          timeSeconds: 0,
+          summary: reason,
+        };
+      });
+      finishExam([...resultsRef.current, ...remainingRounds], true, reason);
     };
 
     const onVisibility = () => {
-      if (document.hidden) recordViolation("Tab switch detected");
+      if (document.hidden) autoSubmitOnViolation("Auto-submitted: Tab switched during exam");
     };
     const onBlur = () => {
-      recordViolation("Exam window lost focus");
+      if (Date.now() - mountedAtRef.current < 1200) return;
+      autoSubmitOnViolation("Auto-submitted: Switched away from exam window");
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        autoSubmitOnViolation("Auto-submitted: Escape key pressed during exam");
+      }
+    };
+    const onFullscreenChange = () => {
+      if (document.fullscreenElement) {
+        wasFullscreenRef.current = true;
+      } else if (wasFullscreenRef.current) {
+        autoSubmitOnViolation("Auto-submitted: Exited fullscreen during exam");
+      }
     };
 
     document.addEventListener("visibilitychange", onVisibility);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
     window.addEventListener("blur", onBlur);
+    window.addEventListener("keydown", onKeyDown, true);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
       window.removeEventListener("blur", onBlur);
+      window.removeEventListener("keydown", onKeyDown, true);
     };
   }, [finalReport, queue, finishExam]);
 
@@ -386,15 +412,16 @@ export function PlacementExamSession({
     finalizedRef.current = false;
     roundHandledRef.current = -1;
     mountedAtRef.current = Date.now();
+    wasFullscreenRef.current = false;
     violationsRef.current = 0;
     setQueue(buildExamQueue(pack, range));
     setRoundIdx(0);
     setResults([]);
     setTotalSeconds(0);
     setViolations(0);
-    setFocusWarning(null);
     setTransitionBanner(null);
     setFinalReport(null);
+    enterFullscreen();
   };
 
   const mins = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
@@ -438,7 +465,7 @@ export function PlacementExamSession({
                   ) : (
                     <ShieldCheck className="h-3.5 w-3.5" />
                   )}
-                  Warnings: {violations}/{MAX_VIOLATIONS}
+                  {violations > 0 ? "Auto-Submitted" : "Esc / Tab Switch = Auto-Submit"}
                 </Badge>
 
                 <Badge variant="outline" className="gap-1 font-mono text-xs">
@@ -487,26 +514,6 @@ export function PlacementExamSession({
             </div>
           </CardContent>
         </Card>
-
-        {focusWarning && !finalReport && (
-          <Card className="surface-card border-destructive/60 bg-destructive/10">
-            <CardContent className="flex items-center justify-between gap-3 p-3 text-xs font-medium text-destructive">
-              <span className="flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 shrink-0" />
-                Proctoring Alert: {focusWarning}. Leaving the exam 3 times terminates the test.
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-6 text-xs"
-                onClick={() => setFocusWarning(null)}
-              >
-                Dismiss
-              </Button>
-            </CardContent>
-          </Card>
-        )}
 
         {transitionBanner && !finalReport && (
           <Card
@@ -598,6 +605,12 @@ export function PlacementExamSession({
                     {finalReport.packName} • {finalReport.rangeLabel} • Completed in{" "}
                     {Math.floor(finalReport.totalTimeSeconds / 60)}m {finalReport.totalTimeSeconds % 60}s
                   </p>
+                  {finalReport.terminationReason && (
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-destructive">
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      {finalReport.terminationReason}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2">
