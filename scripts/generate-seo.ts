@@ -86,6 +86,7 @@ const DISALLOWED = [
   "/learn",
   "/roadmap",
   "/practice",
+  "/aptitude",
   "/tutor",
   "/code",
   "/visual",

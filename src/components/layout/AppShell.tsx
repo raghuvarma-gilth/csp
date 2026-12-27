@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen,
   Boxes,
+  BrainCircuit,
   Briefcase,
   Code2,
   FlaskConical,
@@ -74,6 +75,7 @@ const NAV = {
   library: { to: "/library", label: "Contributions", icon: Library },
   roadmap: { to: "/roadmap", label: "Roadmap", icon: Route },
   practice: { to: "/practice", label: "Practice", icon: Target },
+  aptitude: { to: "/aptitude", label: "Aptitude", icon: BrainCircuit },
   tutor: { to: "/tutor", label: "AI Tutor", icon: Sparkles },
   code: { to: "/code", label: "Coding Lab", icon: Code2 },
   visual: { to: "/visual", label: "Visual Learning", icon: Boxes },
@@ -107,16 +109,17 @@ const RAIL: Record<AppRole, NavItem[]> = {
     NAV.library,
     NAV.roadmap,
     NAV.practice,
+    NAV.aptitude,
     NAV.code,
     NAV.visual,
     NAV.focus,
     NAV.progress,
     NAV.achievements,
   ],
-  faculty: [NAV.faculty, NAV.research, NAV.learn, NAV.library, NAV.visual],
-  research_expert: [NAV.research, NAV.learn, NAV.library],
-  industry_expert: [NAV.industry, NAV.research, NAV.library, NAV.learn],
-  admin: [NAV.admin, NAV.faculty, NAV.research, NAV.industry, NAV.learn, NAV.library],
+  faculty: [NAV.faculty, NAV.research, NAV.learn, NAV.library, NAV.visual, NAV.aptitude],
+  research_expert: [NAV.research, NAV.learn, NAV.library, NAV.aptitude],
+  industry_expert: [NAV.industry, NAV.research, NAV.library, NAV.learn, NAV.aptitude],
+  admin: [NAV.admin, NAV.faculty, NAV.research, NAV.industry, NAV.learn, NAV.library, NAV.aptitude],
 };
 
 const NavRail = ({
@@ -164,7 +167,7 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const items = role ? RAIL[role] : [];
+  const items = RAIL[role ?? "student"];
   const landing = dashboardFor(role);
   const focusBadge = focusSessionId ? formatFocusDuration(focusSeconds) : null;
 

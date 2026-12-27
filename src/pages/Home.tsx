@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   BookOpen,
+  BrainCircuit,
   Briefcase,
   Megaphone,
   RefreshCw,
@@ -271,6 +272,12 @@ const Home = () => {
                   <Link to="/learn">Browse the curriculum</Link>
                 </Button>
               ) : null}
+              <Button variant="outline" size="lg" asChild className="gap-2">
+                <Link to="/aptitude">
+                  <BrainCircuit className="h-4 w-4 text-primary" aria-hidden />
+                  Aptitude (AptiVerse)
+                </Link>
+              </Button>
             </div>
           </CardContent>
         </div>

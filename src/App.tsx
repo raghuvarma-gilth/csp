@@ -54,6 +54,7 @@ const ConceptPage = lazy(() => import("./pages/ConceptPage"));
 const ModulePage = lazy(() => import("./pages/ModulePage"));
 const Roadmap = lazy(() => import("./pages/Roadmap"));
 const Practice = lazy(() => import("./pages/Practice"));
+const Aptitude = lazy(() => import("./pages/Aptitude"));
 const Tutor = lazy(() => import("./pages/Tutor"));
 const CodingLab = lazy(() => import("./pages/CodingLab"));
 const CodingProblem = lazy(() => import("./pages/CodingProblem"));
@@ -130,6 +131,7 @@ const App = () => (
                   <Route path="/roadmap" element={<Roadmap />} />
                   <Route path="/practice" element={<Practice />} />
                   <Route path="/practice/:conceptSlug" element={<Practice />} />
+                  <Route path="/aptitude" element={<Aptitude />} />
                   <Route path="/tutor" element={<Tutor />} />
                   <Route path="/code" element={<CodingLab />} />
                   <Route path="/code/:problemSlug" element={<CodingProblem />} />
