@@ -275,7 +275,7 @@ const Home = () => {
               <Button variant="outline" size="lg" asChild className="gap-2">
                 <Link to="/aptitude">
                   <BrainCircuit className="h-4 w-4 text-primary" aria-hidden />
-                  Aptitude (AptiVerse)
+                  Aptitude Games
                 </Link>
               </Button>
             </div>

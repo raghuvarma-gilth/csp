@@ -14,7 +14,8 @@
     "icons": "npx tsx scripts/generate-icons.ts",
     "verify:lab": "npx tsx scripts/verify-lab.ts",
     "verify:tracker": "npx tsx scripts/verify-tracker.ts",
-    "verify": "npm run typecheck && npm run lint && npm run verify:lab && npm run verify:tracker",
+    "verify:cognitive": "npx tsx scripts/verify-cognitive.ts",
+    "verify": "npm run typecheck && npm run lint && npm run verify:lab && npm run verify:tracker && npm run verify:cognitive",
     "preview": "vite preview",
     "predev": "npx tsx scripts/generate-seo.ts",
     "prebuild": "npx tsx scripts/generate-seo.ts"
