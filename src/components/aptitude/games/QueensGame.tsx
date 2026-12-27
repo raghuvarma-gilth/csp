@@ -9,11 +9,13 @@ import {
   validateQueensPlacement,
 } from "../generators/queens";
 import { GameShell, type LevelWinStats } from "./GameShell";
-import type { GameMeta, LevelCompletion } from "../types";
+import type { ExamSessionConfig, GameMeta, LevelCompletion } from "../types";
 
 interface QueensGameProps {
   meta: GameMeta;
   level: number;
+  seedOverride?: number;
+  examSessionConfig?: ExamSessionConfig;
   completedLevels: Record<number, LevelCompletion>;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -27,6 +29,8 @@ type CellState = "empty" | "x" | "queen";
 export function QueensGame({
   meta,
   level,
+  seedOverride,
+  examSessionConfig,
   completedLevels,
   isFullscreen,
   onToggleFullscreen,
@@ -34,7 +38,7 @@ export function QueensGame({
   onSelectLevel,
   onWin,
 }: QueensGameProps) {
-  const puzzle = useMemo(() => generateQueensLevel(level), [level]);
+  const puzzle = useMemo(() => generateQueensLevel(level, seedOverride), [level, seedOverride]);
   const [resetToken, setResetToken] = useState(0);
   const [board, setBoard] = useState<CellState[][]>([]);
   const [hintsUsed, setHintsUsed] = useState(0);
@@ -97,6 +101,12 @@ export function QueensGame({
       };
       setWon(winData);
       onWin(level, stars, elapsedRef.current);
+      examSessionConfig?.onStrictFinish({
+        status: "passed",
+        stars,
+        timeSeconds: elapsedRef.current,
+        summary: winData.summary,
+      });
     }
   };
 
@@ -137,6 +147,7 @@ export function QueensGame({
       level={level}
       completedLevels={completedLevels}
       examLimitSeconds={Math.max(65, 130 - Math.floor(level / 2))}
+      examSessionConfig={examSessionConfig}
       won={won}
       resetToken={resetToken}
       isFullscreen={isFullscreen}
@@ -152,10 +163,12 @@ export function QueensGame({
           <Badge variant="outline" className="font-mono text-xs">
             Queens: {queensList.length}/{puzzle.size}
           </Badge>
-          <Button type="button" variant="outline" size="sm" onClick={applyHint} disabled={Boolean(won)} className="h-8 gap-1 text-xs">
-            <Lightbulb className="h-3.5 w-3.5 text-amber-400" />
-            Hint
-          </Button>
+          {!examSessionConfig && (
+            <Button type="button" variant="outline" size="sm" onClick={applyHint} disabled={Boolean(won)} className="h-8 gap-1 text-xs">
+              <Lightbulb className="h-3.5 w-3.5 text-amber-400" />
+              Hint
+            </Button>
+          )}
         </div>
       }
     >

@@ -39,8 +39,8 @@ function formatCode(code: readonly number[]): string {
   return code.join(" ");
 }
 
-export function generateSwitchLevel(level: number): SwitchLevel {
-  const rng = createRng(seedFor(3, level));
+export function generateSwitchLevel(level: number, seedOverride?: number): SwitchLevel {
+  const rng = createRng(seedOverride ?? seedFor(3, level));
   const symbolCount = level <= 25 ? 4 : level <= 60 ? 5 : 6;
   const layerCount = level <= 20 ? 1 : level <= 55 ? 2 : 3;
 

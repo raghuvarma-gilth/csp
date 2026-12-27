@@ -203,12 +203,12 @@ function getLevel1Board(): MotionLevel {
   };
 }
 
-export function generateMotionLevel(level: number): MotionLevel {
-  if (level === 1) {
+export function generateMotionLevel(level: number, seedOverride?: number): MotionLevel {
+  if (level === 1 && seedOverride === undefined) {
     return getLevel1Board();
   }
 
-  const rng = createRng(seedFor(1, level));
+  const rng = createRng(seedOverride ?? seedFor(1, level));
   const rows = level <= 10 ? 5 : 6;
   const cols = level <= 10 ? 5 : 6;
   const wallCount = level <= 15 ? 1 : level <= 55 ? 2 : 3;
@@ -263,8 +263,8 @@ export function generateMotionLevel(level: number): MotionLevel {
           free = false;
           break;
         }
-        // Keep target cell empty initially so player can arrive cleanly
-        if (cr === target.r && cc === target.c && blocks.length > targetBarCount - 2) {
+        // Keep target cell empty initially so GOAL point is always clearly visible
+        if (cr === target.r && cc === target.c) {
           free = false;
           break;
         }

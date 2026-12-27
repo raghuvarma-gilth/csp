@@ -5,11 +5,13 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { generateGridLevel } from "../generators/grid";
 import { GameShell, type LevelWinStats } from "./GameShell";
-import type { GameMeta, LevelCompletion } from "../types";
+import type { ExamSessionConfig, GameMeta, LevelCompletion } from "../types";
 
 interface GridGameProps {
   meta: GameMeta;
   level: number;
+  seedOverride?: number;
+  examSessionConfig?: ExamSessionConfig;
   completedLevels: Record<number, LevelCompletion>;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -23,6 +25,8 @@ type Phase = "memorize" | "symmetry" | "recall" | "failed";
 export function GridGame({
   meta,
   level,
+  seedOverride,
+  examSessionConfig,
   completedLevels,
   isFullscreen,
   onToggleFullscreen,
@@ -30,7 +34,7 @@ export function GridGame({
   onSelectLevel,
   onWin,
 }: GridGameProps) {
-  const puzzle = useMemo(() => generateGridLevel(level), [level]);
+  const puzzle = useMemo(() => generateGridLevel(level, seedOverride), [level, seedOverride]);
   const [resetToken, setResetToken] = useState(0);
   const [stepIdx, setStepIdx] = useState(0);
   const [phase, setPhase] = useState<Phase>("memorize");
@@ -80,10 +84,17 @@ export function GridGame({
 
     const expectedIdx = puzzle.dotSequence[recalled.length];
     if (cellIdx !== expectedIdx) {
-      setFailReason(
-        `Step ${recalled.length + 1} missed! Click Reset to replay this exact sequence.`,
-      );
+      const msg = examSessionConfig
+        ? `Dot #${recalled.length + 1} recall missed.`
+        : `Step ${recalled.length + 1} missed! Click Reset to replay this exact sequence.`;
+      setFailReason(msg);
       setPhase("failed");
+      examSessionConfig?.onStrictFinish({
+        status: "wrong",
+        stars: 0,
+        timeSeconds: elapsedRef.current,
+        summary: msg,
+      });
       return;
     }
 
@@ -98,6 +109,12 @@ export function GridGame({
       };
       setWon(winData);
       onWin(level, stars, elapsedRef.current);
+      examSessionConfig?.onStrictFinish({
+        status: "passed",
+        stars,
+        timeSeconds: elapsedRef.current,
+        summary: winData.summary,
+      });
     }
   };
 
@@ -111,6 +128,8 @@ export function GridGame({
       completedLevels={completedLevels}
       won={won}
       resetToken={resetToken}
+      examSessionConfig={examSessionConfig}
+      strictEnded={phase === "failed"}
       isFullscreen={isFullscreen}
       onToggleFullscreen={onToggleFullscreen}
       onBack={onBack}

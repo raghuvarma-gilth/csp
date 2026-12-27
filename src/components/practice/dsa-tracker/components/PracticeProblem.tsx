@@ -10,6 +10,7 @@ import {
   Terminal,
   XCircle,
 } from 'lucide-react';
+import { useAuth } from '@/hooks/useAuth';
 import { callFunction } from '@/lib/api';
 import { problemsMap } from '../data/problemsMap';
 
@@ -50,10 +51,14 @@ interface CaseOutcome {
 }
 
 export default function PracticeProblem({ problemId, onClose, onSelectProblem }: PracticeProblemProps) {
+  const { user } = useAuth();
+  const userId = user?.id;
   const problem = problemsMap[problemId] || problemsMap['two-sum'];
+  const codeKey = (lang: string) => (userId ? `dsa-war-code-${userId}-${problem.id}-${lang}` : null);
   const [langId, setLangId] = useState<'cpp' | 'c' | 'python' | 'java'>('python');
   const [code, setCode] = useState<string>(() => {
-    const saved = localStorage.getItem(`dsa-war-code-${problem.id}-python`);
+    const k = userId ? `dsa-war-code-${userId}-${problem.id}-python` : null;
+    const saved = k ? localStorage.getItem(k) : null;
     return saved || problem.starters.python || '';
   });
   const [customInput, setCustomInput] = useState<string>(problem.staticTestCases[0]?.input || '');
@@ -66,24 +71,27 @@ export default function PracticeProblem({ problemId, onClose, onSelectProblem }:
   const currentLang = LANGUAGES.find((l) => l.id === langId) || LANGUAGES[0];
 
   useEffect(() => {
-    const saved = localStorage.getItem(`dsa-war-code-${problem.id}-${langId}`);
+    const k = userId ? `dsa-war-code-${userId}-${problem.id}-${langId}` : null;
+    const saved = k ? localStorage.getItem(k) : null;
     setCode(saved || problem.starters[langId] || '');
     setCustomInput(problem.staticTestCases[0]?.input || '');
     setCustomOutput('');
     setResults([]);
     setRunError('');
-  }, [langId, problem]);
+  }, [langId, problem, userId]);
 
   const handleCodeChange = (val: string | undefined) => {
     const next = val ?? '';
     setCode(next);
-    localStorage.setItem(`dsa-war-code-${problem.id}-${langId}`, next);
+    const k = codeKey(langId);
+    if (k) localStorage.setItem(k, next);
   };
 
   const resetCode = () => {
     const starter = problem.starters[langId] || '';
     setCode(starter);
-    localStorage.removeItem(`dsa-war-code-${problem.id}-${langId}`);
+    const k = codeKey(langId);
+    if (k) localStorage.removeItem(k);
     setResults([]);
     setRunError('');
   };

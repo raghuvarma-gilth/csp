@@ -93,8 +93,8 @@ export function checkPipesConnected(
   };
 }
 
-export function generatePipesLevel(level: number): PipesLevel {
-  const rng = createRng(seedFor(6, level));
+export function generatePipesLevel(level: number, seedOverride?: number): PipesLevel {
+  const rng = createRng(seedOverride ?? seedFor(6, level));
   const size = level <= 25 ? 4 : level <= 60 ? 5 : 6;
   const dr = [-1, 0, 1, 0];
   const dc = [0, 1, 0, -1];

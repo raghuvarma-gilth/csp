@@ -8,11 +8,13 @@ import {
   type PipeTile,
 } from "../generators/pipes";
 import { GameShell, type LevelWinStats } from "./GameShell";
-import type { GameMeta, LevelCompletion } from "../types";
+import type { ExamSessionConfig, GameMeta, LevelCompletion } from "../types";
 
 interface PipesGameProps {
   meta: GameMeta;
   level: number;
+  seedOverride?: number;
+  examSessionConfig?: ExamSessionConfig;
   completedLevels: Record<number, LevelCompletion>;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -85,6 +87,8 @@ function PipeSvg({
 export function PipesGame({
   meta,
   level,
+  seedOverride,
+  examSessionConfig,
   completedLevels,
   isFullscreen,
   onToggleFullscreen,
@@ -92,7 +96,7 @@ export function PipesGame({
   onSelectLevel,
   onWin,
 }: PipesGameProps) {
-  const puzzle = useMemo(() => generatePipesLevel(level), [level]);
+  const puzzle = useMemo(() => generatePipesLevel(level, seedOverride), [level, seedOverride]);
   const [resetToken, setResetToken] = useState(0);
   const [tiles, setTiles] = useState<PipeTile[][]>(puzzle.tiles);
   const [moves, setMoves] = useState(0);
@@ -135,6 +139,12 @@ export function PipesGame({
       };
       setWon(winData);
       onWin(level, stars, elapsedRef.current, nextMoves);
+      examSessionConfig?.onStrictFinish({
+        status: "passed",
+        stars,
+        timeSeconds: elapsedRef.current,
+        summary: winData.summary,
+      });
     }
   };
 
@@ -144,6 +154,7 @@ export function PipesGame({
       level={level}
       completedLevels={completedLevels}
       examLimitSeconds={Math.max(45, 95 - Math.floor(level / 2))}
+      examSessionConfig={examSessionConfig}
       won={won}
       resetToken={resetToken}
       isFullscreen={isFullscreen}

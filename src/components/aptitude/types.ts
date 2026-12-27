@@ -110,3 +110,42 @@ export interface LevelCompletion {
 }
 
 export type CognitiveProgressMap = Record<GameId, Record<number, LevelCompletion>>;
+
+export type ExamRoundStatus = "passed" | "wrong" | "timeout";
+
+export interface ExamRoundOutcome {
+  status: ExamRoundStatus;
+  stars: number;
+  timeSeconds: number;
+  summary: string;
+}
+
+export interface ExamSessionConfig {
+  roundNumber: number;
+  totalRounds: number;
+  difficultyLabel: string;
+  onStrictFinish: (outcome: ExamRoundOutcome) => void;
+}
+
+export interface ExamRoundRecord extends ExamRoundOutcome {
+  gameId: GameId;
+  gameTitle: string;
+  levelUsed: number;
+  rangeLabel: string;
+}
+
+export interface PlacementExamReport {
+  id: string;
+  completedAt: string;
+  packId: string;
+  packName: string;
+  rangeId: string;
+  rangeLabel: string;
+  totalRounds: number;
+  passedCount: number;
+  scorePct: number;
+  totalTimeSeconds: number;
+  tabViolations: number;
+  flaggedIntegrity: boolean;
+  rounds: ExamRoundRecord[];
+}

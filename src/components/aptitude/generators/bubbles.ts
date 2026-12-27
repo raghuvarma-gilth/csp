@@ -76,8 +76,8 @@ function makeExpression(rng: () => number, level: number): { expression: string;
   return { expression: `${d * q}÷${d} + ${add}`, value: q + add };
 }
 
-export function generateBubblesLevel(level: number): BubblesLevel {
-  const rng = createRng(seedFor(8, level));
+export function generateBubblesLevel(level: number, seedOverride?: number): BubblesLevel {
+  const rng = createRng(seedOverride ?? seedFor(8, level));
   const bubbleCount = level <= 15 ? 4 : level <= 40 ? 5 : level <= 70 ? 6 : 7;
 
   const items: BubbleItem[] = [];

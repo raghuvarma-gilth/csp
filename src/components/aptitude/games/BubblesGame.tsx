@@ -5,11 +5,13 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { generateBubblesLevel } from "../generators/bubbles";
 import { GameShell, type LevelWinStats } from "./GameShell";
-import type { GameMeta, LevelCompletion } from "../types";
+import type { ExamSessionConfig, GameMeta, LevelCompletion } from "../types";
 
 interface BubblesGameProps {
   meta: GameMeta;
   level: number;
+  seedOverride?: number;
+  examSessionConfig?: ExamSessionConfig;
   completedLevels: Record<number, LevelCompletion>;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -21,6 +23,8 @@ interface BubblesGameProps {
 export function BubblesGame({
   meta,
   level,
+  seedOverride,
+  examSessionConfig,
   completedLevels,
   isFullscreen,
   onToggleFullscreen,
@@ -28,12 +32,13 @@ export function BubblesGame({
   onSelectLevel,
   onWin,
 }: BubblesGameProps) {
-  const puzzle = useMemo(() => generateBubblesLevel(level), [level]);
+  const puzzle = useMemo(() => generateBubblesLevel(level, seedOverride), [level, seedOverride]);
   const [resetToken, setResetToken] = useState(0);
   const [poppedIds, setPoppedIds] = useState<string[]>([]);
   const [mistakes, setMistakes] = useState(0);
   const [flashWrongId, setFlashWrongId] = useState<string | null>(null);
   const [won, setWon] = useState<LevelWinStats | null>(null);
+  const [strictLocked, setStrictLocked] = useState(false);
   const elapsedRef = useRef(0);
 
   useEffect(() => {
@@ -41,11 +46,12 @@ export function BubblesGame({
     setMistakes(0);
     setFlashWrongId(null);
     setWon(null);
+    setStrictLocked(false);
     elapsedRef.current = 0;
   }, [puzzle, resetToken]);
 
   const handleBubbleClick = (id: string) => {
-    if (won || poppedIds.includes(id)) return;
+    if (won || strictLocked || poppedIds.includes(id)) return;
     const expectedId = puzzle.sortedOrderIds[poppedIds.length];
 
     if (id === expectedId) {
@@ -60,13 +66,29 @@ export function BubblesGame({
         };
         setWon(winData);
         onWin(level, stars, elapsedRef.current);
+        examSessionConfig?.onStrictFinish({
+          status: "passed",
+          stars,
+          timeSeconds: elapsedRef.current,
+          summary: winData.summary,
+        });
       }
     } else {
-      setMistakes((m) => m + 1);
+      const nextMistakes = mistakes + 1;
+      setMistakes(nextMistakes);
       setFlashWrongId(id);
       window.setTimeout(() => {
         setFlashWrongId((cur) => (cur === id ? null : cur));
       }, 450);
+      if (examSessionConfig && nextMistakes >= 2) {
+        setStrictLocked(true);
+        examSessionConfig.onStrictFinish({
+          status: "wrong",
+          stars: 0,
+          timeSeconds: elapsedRef.current,
+          summary: `2 wrong bubble pops (${nextMistakes} errors)`,
+        });
+      }
     }
   };
 
@@ -86,6 +108,8 @@ export function BubblesGame({
         elapsedRef.current = s;
       }}
       examLimitSeconds={Math.max(25, 45 - Math.floor(level / 3))}
+      examSessionConfig={examSessionConfig}
+      strictEnded={strictLocked}
       extraHud={
         <div className="flex items-center gap-2">
           <Badge variant="outline" className="font-mono text-xs">
@@ -114,7 +138,7 @@ export function BubblesGame({
               <motion.button
                 key={bubble.id}
                 type="button"
-                disabled={isPopped || Boolean(won)}
+                disabled={isPopped || Boolean(won) || strictLocked}
                 onClick={() => handleBubbleClick(bubble.id)}
                 animate={
                   isPopped

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -13,6 +13,7 @@ import {
   Maximize2,
   Minimize2,
   RotateCcw,
+  ShieldAlert,
   Star,
   Timer as TimerIcon,
   Trophy,
@@ -21,7 +22,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { MAX_GAME_LEVEL, type GameMeta, type LevelCompletion } from "../types";
+import {
+  MAX_GAME_LEVEL,
+  type ExamSessionConfig,
+  type GameMeta,
+  type LevelCompletion,
+} from "../types";
 
 export interface LevelWinStats {
   stars: number;
@@ -42,6 +48,9 @@ interface GameShellProps {
   onTimeUpdate?: (seconds: number) => void;
   /** Real-time exam countdown limit for this level (seconds). Defaults to 90s when Exam Timer is on. */
   examLimitSeconds?: number;
+  /** Strict Company Placement Exam round configuration (locks Reset, Level Picker, Practice Toggle, and enforces hard timeout). */
+  examSessionConfig?: ExamSessionConfig;
+  strictEnded?: boolean;
   extraHud?: ReactNode;
   children: ReactNode;
 }
@@ -59,6 +68,8 @@ export function GameShell({
   onReset,
   onTimeUpdate,
   examLimitSeconds = 90,
+  examSessionConfig,
+  strictEnded = false,
   extraHud,
   children,
 }: GameShellProps) {
@@ -66,13 +77,19 @@ export function GameShell({
   const [examMode, setExamMode] = useState(true);
   const [showHelp, setShowHelp] = useState(false);
   const [showLevelGrid, setShowLevelGrid] = useState(false);
+  const timedOutFiredRef = useRef(false);
+
+  const isStrict = Boolean(examSessionConfig);
+  const effectiveExamMode = isStrict ? true : examMode;
+  const stopped = Boolean(won) || strictEnded;
 
   useEffect(() => {
     setSeconds(0);
-  }, [level, resetToken, meta.id]);
+    timedOutFiredRef.current = false;
+  }, [level, resetToken, meta.id, examSessionConfig?.roundNumber]);
 
   useEffect(() => {
-    if (won) return;
+    if (stopped) return;
     const id = window.setInterval(() => {
       setSeconds((s) => {
         const next = s + 1;
@@ -81,11 +98,26 @@ export function GameShell({
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [won, onTimeUpdate]);
+  }, [stopped, onTimeUpdate]);
 
   const remaining = Math.max(0, examLimitSeconds - seconds);
-  const timedOut = examMode && !won && remaining === 0;
-  const displaySeconds = examMode ? remaining : seconds;
+  const timedOut = effectiveExamMode && !stopped && remaining === 0;
+
+  useEffect(() => {
+    if (!examSessionConfig || !timedOut || timedOutFiredRef.current) return;
+    timedOutFiredRef.current = true;
+    const t = window.setTimeout(() => {
+      examSessionConfig.onStrictFinish({
+        status: "timeout",
+        stars: 0,
+        timeSeconds: examLimitSeconds,
+        summary: `Timed out after ${examLimitSeconds}s`,
+      });
+    }, 850);
+    return () => window.clearTimeout(t);
+  }, [examSessionConfig, timedOut, examLimitSeconds]);
+
+  const displaySeconds = effectiveExamMode ? remaining : seconds;
   const mins = String(Math.floor(displaySeconds / 60)).padStart(2, "0");
   const secs = String(displaySeconds % 60).padStart(2, "0");
   const completedCount = Object.keys(completedLevels).length;
@@ -94,7 +126,7 @@ export function GameShell({
   const unlockedCount = Array.from({ length: MAX_GAME_LEVEL }, (_, i) => i + 1).filter(
     isLevelUnlocked,
   ).length;
-  const progressPct = examMode ? Math.max(0, Math.round((remaining / examLimitSeconds) * 100)) : 100;
+  const progressPct = effectiveExamMode ? Math.max(0, Math.round((remaining / examLimitSeconds) * 100)) : 100;
 
   return (
     <div className="space-y-4">
@@ -102,23 +134,39 @@ export function GameShell({
       <Card className="surface-card overflow-hidden border border-border/70">
         <CardContent className="flex flex-wrap items-center justify-between gap-3 p-3.5 sm:p-4">
           <div className="flex flex-wrap items-center gap-2.5">
-            <Button type="button" variant="outline" size="sm" onClick={onBack} className="gap-1.5">
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
-              All Games
-            </Button>
+            {!isStrict && (
+              <Button type="button" variant="outline" size="sm" onClick={onBack} className="gap-1.5">
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+                All Games
+              </Button>
+            )}
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span
                 className="inline-block h-3 w-3 rounded-full"
                 style={{ backgroundColor: meta.accentColor }}
               />
               <h2 className="text-base font-bold tracking-tight">{meta.title}</h2>
-              <Badge variant="secondary" className="font-mono text-xs">
-                Level {level} / {MAX_GAME_LEVEL}
-              </Badge>
-              <span className="hidden text-xs text-muted-foreground sm:inline">
-                ({completedCount}/{MAX_GAME_LEVEL} cleared)
-              </span>
+              {examSessionConfig ? (
+                <>
+                  <Badge className="gap-1 bg-rose-500/15 font-mono text-xs text-rose-400 border border-rose-500/30">
+                    <ShieldAlert className="h-3 w-3" aria-hidden />
+                    Strict Q{examSessionConfig.roundNumber}/{examSessionConfig.totalRounds}
+                  </Badge>
+                  <Badge variant="outline" className="font-mono text-xs text-muted-foreground">
+                    {examSessionConfig.difficultyLabel}
+                  </Badge>
+                </>
+              ) : (
+                <>
+                  <Badge variant="secondary" className="font-mono text-xs">
+                    Level {level} / {MAX_GAME_LEVEL}
+                  </Badge>
+                  <span className="hidden text-xs text-muted-foreground sm:inline">
+                    ({completedCount}/{MAX_GAME_LEVEL} cleared)
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
@@ -127,71 +175,81 @@ export function GameShell({
 
             <button
               type="button"
-              onClick={() => setExamMode((m) => !m)}
-              title="Toggle Real-Time Company Exam Countdown vs Practice Timer"
+              disabled={isStrict}
+              onClick={() => !isStrict && setExamMode((m) => !m)}
+              title={
+                isStrict
+                  ? "Strict Placement Exam timer is locked"
+                  : "Toggle Real-Time Company Exam Countdown vs Practice Timer"
+              }
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-xs transition-colors",
-                examMode
-                  ? remaining <= 15 && !won
+                effectiveExamMode
+                  ? remaining <= 15 && !stopped
                     ? "border-destructive/60 bg-destructive/15 text-destructive animate-pulse"
                     : "border-primary/40 bg-primary/10 text-primary"
                   : "border-border/70 bg-muted/40 text-muted-foreground",
+                isStrict && "cursor-default",
               )}
             >
-              {examMode ? (
+              {effectiveExamMode ? (
                 <TimerIcon className="h-3.5 w-3.5" aria-hidden />
               ) : (
                 <Clock className="h-3.5 w-3.5" aria-hidden />
               )}
-              <span>{examMode ? `Exam ${mins}:${secs}` : `${mins}:${secs}`}</span>
+              <span>{effectiveExamMode ? `Exam ${mins}:${secs}` : `${mins}:${secs}`}</span>
             </button>
 
-            <div className="inline-flex items-center rounded-lg border border-border/70">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 rounded-r-none"
-                disabled={level <= 1}
-                onClick={() => onSelectLevel(level - 1)}
-                aria-label="Previous level"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-8 gap-1 rounded-none px-2.5 text-xs"
-                onClick={() => setShowLevelGrid((v) => !v)}
-              >
-                <Grid3X3 className="h-3.5 w-3.5" aria-hidden />
-                Levels
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 rounded-l-none"
-                disabled={level >= MAX_GAME_LEVEL || !isLevelUnlocked(level + 1)}
-                onClick={() => onSelectLevel(level + 1)}
-                title={
-                  level >= MAX_GAME_LEVEL
-                    ? "Final level reached"
-                    : !isLevelUnlocked(level + 1)
-                      ? `Complete Level ${level} to unlock Level ${level + 1}`
-                      : `Go to Level ${level + 1}`
-                }
-                aria-label="Next level"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
+            {!isStrict && (
+              <>
+                <div className="inline-flex items-center rounded-lg border border-border/70">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 rounded-r-none"
+                    disabled={level <= 1}
+                    onClick={() => onSelectLevel(level - 1)}
+                    aria-label="Previous level"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 gap-1 rounded-none px-2.5 text-xs"
+                    onClick={() => setShowLevelGrid((v) => !v)}
+                  >
+                    <Grid3X3 className="h-3.5 w-3.5" aria-hidden />
+                    Levels
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 rounded-l-none"
+                    disabled={level >= MAX_GAME_LEVEL || !isLevelUnlocked(level + 1)}
+                    onClick={() => onSelectLevel(level + 1)}
+                    title={
+                      level >= MAX_GAME_LEVEL
+                        ? "Final level reached"
+                        : !isLevelUnlocked(level + 1)
+                          ? `Complete Level ${level} to unlock Level ${level + 1}`
+                          : `Go to Level ${level + 1}`
+                    }
+                    aria-label="Next level"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
 
-            <Button type="button" variant="outline" size="sm" onClick={onReset} className="gap-1.5">
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden />
-              Reset
-            </Button>
+                <Button type="button" variant="outline" size="sm" onClick={onReset} className="gap-1.5">
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+                  Reset
+                </Button>
+              </>
+            )}
 
             <Button
               type="button"
@@ -204,20 +262,22 @@ export function GameShell({
               Rules
             </Button>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="h-8 w-8"
-              onClick={onToggleFullscreen}
-              aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-            >
-              {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-            </Button>
+            {!isStrict && (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-8 w-8"
+                onClick={onToggleFullscreen}
+                aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+              >
+                {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+              </Button>
+            )}
           </div>
         </CardContent>
 
-        {examMode && (
+        {effectiveExamMode && (
           <div className="h-1 w-full bg-muted/40">
             <div
               className={cn(
@@ -235,11 +295,15 @@ export function GameShell({
           <CardContent className="flex flex-wrap items-center justify-between gap-3 p-3.5 text-xs">
             <span className="flex items-center gap-2 font-medium text-amber-300">
               <AlertTriangle className="h-4 w-4 shrink-0" />
-              Exam time expired for Level {level} — you can keep finishing for practice or reset to beat the clock!
+              {isStrict
+                ? `Time expired for Question ${examSessionConfig?.roundNumber} — locking answer and advancing…`
+                : `Exam time expired for Level ${level} — you can keep finishing for practice or reset to beat the clock!`}
             </span>
-            <Button type="button" size="sm" variant="outline" onClick={onReset}>
-              Retry Under Clock
-            </Button>
+            {!isStrict && (
+              <Button type="button" size="sm" variant="outline" onClick={onReset}>
+                Retry Under Clock
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}
@@ -330,7 +394,7 @@ export function GameShell({
       )}
 
       {/* Win Banner */}
-      {won && (
+      {won && !isStrict && (
         <Card className="surface-card border-emerald-500/40 bg-emerald-500/10">
           <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
             <div className="flex items-center gap-3">
@@ -388,7 +452,14 @@ export function GameShell({
 
       {/* Active Game Board */}
       <Card className="surface-card border border-border/70">
-        <CardContent className="p-4 sm:p-6">{children}</CardContent>
+        <CardContent
+          className={cn(
+            "p-4 sm:p-6 transition-opacity",
+            isStrict && timedOut && "pointer-events-none opacity-60",
+          )}
+        >
+          {children}
+        </CardContent>
       </Card>
     </div>
   );

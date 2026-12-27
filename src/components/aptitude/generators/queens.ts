@@ -89,8 +89,8 @@ export function validateQueensPlacement(
   return { valid: true, conflicts };
 }
 
-export function generateQueensLevel(level: number): QueensLevel {
-  const rng = createRng(seedFor(4, level));
+export function generateQueensLevel(level: number, seedOverride?: number): QueensLevel {
+  const rng = createRng(seedOverride ?? seedFor(4, level));
   const size = level <= 12 ? 4 : level <= 30 ? 5 : level <= 55 ? 6 : level <= 80 ? 7 : 8;
   const solution = solveNonAdjacentQueens(size, rng);
 

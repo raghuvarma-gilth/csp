@@ -56,8 +56,8 @@ function makeSymmetryRound(rng: () => number, patternSize: number, forceSymmetri
   };
 }
 
-export function generateGridLevel(level: number): GridLevel {
-  const rng = createRng(seedFor(2, level));
+export function generateGridLevel(level: number, seedOverride?: number): GridLevel {
+  const rng = createRng(seedOverride ?? seedFor(2, level));
   const gridSize = level <= 35 ? 4 : 5;
   const dotCount =
     level <= 10 ? 2 : level <= 28 ? 3 : level <= 52 ? 4 : level <= 76 ? 5 : 6;

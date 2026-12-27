@@ -4,11 +4,13 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { generateInductiveLevel, type PatternFigure } from "../generators/inductive";
 import { GameShell, type LevelWinStats } from "./GameShell";
-import type { GameMeta, LevelCompletion } from "../types";
+import type { ExamSessionConfig, GameMeta, LevelCompletion } from "../types";
 
 interface InductiveGameProps {
   meta: GameMeta;
   level: number;
+  seedOverride?: number;
+  examSessionConfig?: ExamSessionConfig;
   completedLevels: Record<number, LevelCompletion>;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -106,6 +108,8 @@ function FigureSvg({ figure }: { figure: PatternFigure }) {
 export function InductiveGame({
   meta,
   level,
+  seedOverride,
+  examSessionConfig,
   completedLevels,
   isFullscreen,
   onToggleFullscreen,
@@ -113,22 +117,24 @@ export function InductiveGame({
   onSelectLevel,
   onWin,
 }: InductiveGameProps) {
-  const puzzle = useMemo(() => generateInductiveLevel(level), [level]);
+  const puzzle = useMemo(() => generateInductiveLevel(level, seedOverride), [level, seedOverride]);
   const [resetToken, setResetToken] = useState(0);
   const [attempts, setAttempts] = useState(0);
   const [wrongIds, setWrongIds] = useState<string[]>([]);
   const [won, setWon] = useState<LevelWinStats | null>(null);
+  const [strictLocked, setStrictLocked] = useState(false);
   const elapsedRef = useRef(0);
 
   useEffect(() => {
     setAttempts(0);
     setWrongIds([]);
     setWon(null);
+    setStrictLocked(false);
     elapsedRef.current = 0;
   }, [puzzle, resetToken]);
 
   const handlePick = (optId: string) => {
-    if (won || wrongIds.includes(optId)) return;
+    if (won || strictLocked || wrongIds.includes(optId)) return;
     const nextAttempts = attempts + 1;
     setAttempts(nextAttempts);
 
@@ -140,8 +146,23 @@ export function InductiveGame({
       };
       setWon(winData);
       onWin(level, stars, elapsedRef.current);
+      examSessionConfig?.onStrictFinish({
+        status: "passed",
+        stars,
+        timeSeconds: elapsedRef.current,
+        summary: winData.summary,
+      });
     } else {
       setWrongIds((prev) => [...prev, optId]);
+      if (examSessionConfig) {
+        setStrictLocked(true);
+        examSessionConfig.onStrictFinish({
+          status: "wrong",
+          stars: 0,
+          timeSeconds: elapsedRef.current,
+          summary: `Wrong option selected (${puzzle.ruleSummary})`,
+        });
+      }
     }
   };
 
@@ -151,6 +172,8 @@ export function InductiveGame({
       level={level}
       completedLevels={completedLevels}
       examLimitSeconds={Math.max(30, 50 - Math.floor(level / 3))}
+      examSessionConfig={examSessionConfig}
+      strictEnded={strictLocked}
       won={won}
       resetToken={resetToken}
       isFullscreen={isFullscreen}
@@ -209,7 +232,7 @@ export function InductiveGame({
               <button
                 key={opt.id}
                 type="button"
-                disabled={Boolean(won) || isWrong}
+                disabled={Boolean(won) || strictLocked || isWrong}
                 onClick={() => handlePick(opt.id)}
                 className={cn(
                   "flex flex-col items-center justify-center gap-1 rounded-2xl border p-3 transition-all",

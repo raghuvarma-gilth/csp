@@ -46,8 +46,8 @@ export function evaluateDigitTokens(tokens: readonly string[], inputs: (number |
   }
 }
 
-export function generateDigitLevel(level: number): DigitLevel {
-  const rng = createRng(seedFor(5, level));
+export function generateDigitLevel(level: number, seedOverride?: number): DigitLevel {
+  const rng = createRng(seedOverride ?? seedFor(5, level));
   const slotCount = level <= 20 ? 2 : level <= 55 ? 3 : 4;
   const allDigits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 

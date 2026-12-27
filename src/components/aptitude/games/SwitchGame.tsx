@@ -5,11 +5,13 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { applySwitchPermutation, generateSwitchLevel } from "../generators/switch";
 import { GameShell, type LevelWinStats } from "./GameShell";
-import type { GameMeta, LevelCompletion } from "../types";
+import type { ExamSessionConfig, GameMeta, LevelCompletion } from "../types";
 
 interface SwitchGameProps {
   meta: GameMeta;
   level: number;
+  seedOverride?: number;
+  examSessionConfig?: ExamSessionConfig;
   completedLevels: Record<number, LevelCompletion>;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -52,6 +54,8 @@ function SwitchWiringSvg({ perm }: { perm: number[] }) {
 export function SwitchGame({
   meta,
   level,
+  seedOverride,
+  examSessionConfig,
   completedLevels,
   isFullscreen,
   onToggleFullscreen,
@@ -59,13 +63,14 @@ export function SwitchGame({
   onSelectLevel,
   onWin,
 }: SwitchGameProps) {
-  const puzzle = useMemo(() => generateSwitchLevel(level), [level]);
+  const puzzle = useMemo(() => generateSwitchLevel(level, seedOverride), [level, seedOverride]);
   const [resetToken, setResetToken] = useState(0);
   const [attempts, setAttempts] = useState(0);
   const [wrongOptId, setWrongOptId] = useState<string | null>(null);
   const [selectedOptId, setSelectedOptId] = useState<string | null>(null);
   const [hoveredCode, setHoveredCode] = useState<number[] | null>(null);
   const [won, setWon] = useState<LevelWinStats | null>(null);
+  const [strictLocked, setStrictLocked] = useState(false);
   const elapsedRef = useRef(0);
 
   useEffect(() => {
@@ -74,11 +79,12 @@ export function SwitchGame({
     setSelectedOptId(null);
     setHoveredCode(null);
     setWon(null);
+    setStrictLocked(false);
     elapsedRef.current = 0;
   }, [puzzle, resetToken]);
 
   const handleChoose = (optId: string, code: number[]) => {
-    if (won) return;
+    if (won || strictLocked) return;
     const isMatch = code.every((v, idx) => v === puzzle.correctCode[idx]);
     const nextAttempts = attempts + 1;
     setAttempts(nextAttempts);
@@ -93,8 +99,23 @@ export function SwitchGame({
       };
       setWon(winData);
       onWin(level, stars, elapsedRef.current);
+      examSessionConfig?.onStrictFinish({
+        status: "passed",
+        stars,
+        timeSeconds: elapsedRef.current,
+        summary: winData.summary,
+      });
     } else {
       setWrongOptId(optId);
+      if (examSessionConfig) {
+        setStrictLocked(true);
+        examSessionConfig.onStrictFinish({
+          status: "wrong",
+          stars: 0,
+          timeSeconds: elapsedRef.current,
+          summary: `Incorrect operator code (expected ${puzzle.correctCode.join(" ")})`,
+        });
+      }
     }
   };
 
@@ -124,7 +145,9 @@ export function SwitchGame({
       onTimeUpdate={(s) => {
         elapsedRef.current = s;
       }}
-      examLimitSeconds={Math.max(40, 65 - Math.floor(level / 3))}
+      examLimitSeconds={Math.max(35, 65 - Math.floor(level / 3))}
+      examSessionConfig={examSessionConfig}
+      strictEnded={strictLocked}
       extraHud={
         <Badge variant="outline" className="font-mono text-xs">
           {puzzle.symbolCount} Symbols • {puzzle.layerCount} {puzzle.layerCount === 1 ? "Layer" : "Layers"}
@@ -219,9 +242,9 @@ export function SwitchGame({
                 key={opt.id}
                 type="button"
                 variant="outline"
-                disabled={Boolean(won)}
-                onMouseEnter={() => setHoveredCode(opt.code)}
-                onMouseLeave={() => setHoveredCode(null)}
+                disabled={Boolean(won) || strictLocked}
+                onMouseEnter={() => !examSessionConfig && setHoveredCode(opt.code)}
+                onMouseLeave={() => !examSessionConfig && setHoveredCode(null)}
                 onClick={() => handleChoose(opt.id, opt.code)}
                 className={cn(
                   "h-12 font-mono text-sm font-bold tracking-widest",

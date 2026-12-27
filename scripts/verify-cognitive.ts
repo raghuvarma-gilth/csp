@@ -21,6 +21,12 @@ check(MAX_GAME_LEVEL === 100, "Expected MAX_GAME_LEVEL === 100");
 for (let level = 1; level <= MAX_GAME_LEVEL; level++) {
   // 1. Motion Challenge
   const m = generateMotionLevel(level);
+  const goalBlockedAtStart = m.initialBlocks.some((blk) =>
+    blk.orientation === "h"
+      ? m.target.r === blk.r && m.target.c >= blk.c && m.target.c < blk.c + blk.length
+      : m.target.c === blk.c && m.target.r >= blk.r && m.target.r < blk.r + blk.length,
+  );
+  check(!goalBlockedAtStart, `Motion level ${level} goal cell starts covered by a bar`);
   const mBfs = solveMotionBfs(m.rows, m.cols, m.target, m.walls, m.initialBall, m.initialBlocks, 20000);
   check(mBfs !== null && mBfs > 0, `Motion level ${level} is not solvable or already solved`);
 
@@ -80,3 +86,47 @@ for (let level = 1; level <= MAX_GAME_LEVEL; level++) {
 console.log(
   `Cognitive Games verification passed: 8 games x ${MAX_GAME_LEVEL} levels (${8 * MAX_GAME_LEVEL} levels), ${checks} checks.`,
 );
+
+// Verify randomized seedOverride generation produces valid, distinct questions across all ranges
+for (const sampleLevel of [15, 50, 88]) {
+  const seedA = 100001 + sampleLevel;
+  const seedB = 900009 + sampleLevel;
+  const mA = generateMotionLevel(sampleLevel, seedA);
+  const mB = generateMotionLevel(sampleLevel, seedB);
+  check(
+    solveMotionBfs(mA.rows, mA.cols, mA.target, mA.walls, mA.initialBall, mA.initialBlocks, 20000) !== null,
+    `Randomized Motion seedA failed at range level ${sampleLevel}`,
+  );
+  check(
+    solveMotionBfs(mB.rows, mB.cols, mB.target, mB.walls, mB.initialBall, mB.initialBlocks, 20000) !== null,
+    `Randomized Motion seedB failed at range level ${sampleLevel}`,
+  );
+
+  const gA = generateGridLevel(sampleLevel, seedA);
+  const gB = generateGridLevel(sampleLevel, seedB);
+  check(gA.dotSequence.join(",") !== gB.dotSequence.join(","), `Grid seeds collided at ${sampleLevel}`);
+
+  const sA = generateSwitchLevel(sampleLevel, seedA);
+  const sB = generateSwitchLevel(sampleLevel, seedB);
+  check(sA.topRow.join("") !== sB.topRow.join("") || sA.correctCode.join("") !== sB.correctCode.join(""), `Switch seeds identical at ${sampleLevel}`);
+
+  const qA = generateQueensLevel(sampleLevel, seedA);
+  check(
+    validateQueensPlacement(qA.size, qA.regions, qA.solution.map((c, r) => ({ r, c }))).valid,
+    `Randomized Queens invalid at ${sampleLevel}`,
+  );
+
+  const dA = generateDigitLevel(sampleLevel, seedA);
+  check(evaluateDigitTokens(dA.tokens, dA.solutionDigits) === dA.target, `Randomized Digit invalid at ${sampleLevel}`);
+
+  const pA = generatePipesLevel(sampleLevel, seedA);
+  check(!checkPipesConnected(pA.tiles, pA.size).connected, `Randomized Pipes started solved at ${sampleLevel}`);
+
+  const iA = generateInductiveLevel(sampleLevel, seedA);
+  check(iA.options.some((o) => o.id === iA.correctOptionId), `Randomized Inductive missing answer at ${sampleLevel}`);
+
+  const bA = generateBubblesLevel(sampleLevel, seedA);
+  check(new Set(bA.bubbles.map((x) => x.value)).size === bA.bubbles.length, `Randomized Bubbles duplicate values at ${sampleLevel}`);
+}
+
+console.log(`Randomized range seed verification also passed (total ${checks} checks).`);

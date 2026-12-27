@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowRight,
@@ -12,9 +12,11 @@ import {
   Move,
   Play,
   RotateCcw,
+  ShieldAlert,
   Shuffle,
   Sparkles,
   Star,
+  Timer,
   Trophy,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,7 +32,15 @@ import { MotionGame } from "@/components/aptitude/games/MotionGame";
 import { PipesGame } from "@/components/aptitude/games/PipesGame";
 import { QueensGame } from "@/components/aptitude/games/QueensGame";
 import { SwitchGame } from "@/components/aptitude/games/SwitchGame";
-import { useCognitiveProgress } from "@/components/aptitude/storage";
+import { useAuth } from "@/hooks/useAuth";
+import {
+  DIFFICULTY_RANGES,
+  EXAM_PACKS,
+  PlacementExamSession,
+  type DifficultyRangeOption,
+  type ExamPack,
+} from "@/components/aptitude/PlacementExamSession";
+import { useCognitiveProgress, usePlacementExamHistory } from "@/components/aptitude/storage";
 import {
   COGNITIVE_GAMES,
   MAX_GAME_LEVEL,
@@ -50,10 +60,22 @@ const GAME_ICON: Record<GameId, typeof Move> = {
 };
 
 const Aptitude = () => {
+  const { user } = useAuth();
   const { progress, recordCompletion, resetProgress } = useCognitiveProgress();
+  const { history: examHistory, saveReport } = usePlacementExamHistory();
   const [activeGameId, setActiveGameId] = useState<GameId | null>(null);
   const [activeLevel, setActiveLevel] = useState<number>(1);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [selectedPack, setSelectedPack] = useState<ExamPack>(EXAM_PACKS[0]);
+  const [selectedRange, setSelectedRange] = useState<DifficultyRangeOption>(DIFFICULTY_RANGES[0]);
+  const [examActive, setExamActive] = useState<boolean>(false);
+
+  useEffect(() => {
+    setActiveGameId(null);
+    setActiveLevel(1);
+    setIsFullscreen(false);
+    setExamActive(false);
+  }, [user?.id]);
 
   const summary = useMemo(() => {
     let totalCleared = 0;
@@ -140,6 +162,17 @@ const Aptitude = () => {
     return arena;
   };
 
+  if (examActive) {
+    return (
+      <PlacementExamSession
+        pack={selectedPack}
+        range={selectedRange}
+        onSaveReport={saveReport}
+        onClose={() => setExamActive(false)}
+      />
+    );
+  }
+
   if (activeMeta) {
     return <div className="space-y-6">{renderGame()}</div>;
   }
@@ -199,6 +232,120 @@ const Aptitude = () => {
           icon={<Award className="h-4 w-4" aria-hidden />}
         />
       </div>
+
+      {/* Real-Time Strict Company Placement Exam Launcher */}
+      <Card className="surface-card overflow-hidden border border-primary/35 bg-gradient-to-br from-primary/10 via-background to-background">
+        <CardContent className="space-y-4 p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge className="gap-1 bg-rose-500/15 text-rose-400 border border-rose-500/35">
+                  <ShieldAlert className="h-3 w-3" aria-hidden />
+                  Strict Proctored Placement Mode
+                </Badge>
+                <Badge variant="outline" className="font-mono text-[11px]">
+                  Fresh Random Questions Every Run
+                </Badge>
+              </div>
+              <h2 className="text-lg font-bold tracking-tight">
+                Real-Time Company Placement Exam Session
+              </h2>
+              <p className="max-w-3xl text-xs leading-relaxed text-muted-foreground">
+                Simulate an actual timed company assessment battery across all 8 cognitive patterns. No hints, no reset, strict per-question clock with auto-advance, tab-switch integrity monitoring, and fresh procedurally generated puzzles across every difficulty range.
+              </p>
+            </div>
+
+            <Button
+              type="button"
+              onClick={() => setExamActive(true)}
+              className="gap-2 bg-rose-600 text-white hover:bg-rose-500 shrink-0"
+            >
+              <Timer className="h-4 w-4" aria-hidden />
+              Start Strict Exam ({selectedPack.gameIds.length} Rounds)
+            </Button>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            {/* Pack selector */}
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                1. Assessment Pattern Track
+              </p>
+              <div className="grid gap-2">
+                {EXAM_PACKS.map((p) => {
+                  const active = selectedPack.id === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setSelectedPack(p)}
+                      className={`flex flex-col items-start rounded-xl border p-3 text-left transition-all ${
+                        active
+                          ? "border-primary bg-primary/10 ring-1 ring-primary/40"
+                          : "border-border/70 bg-card/60 hover:border-primary/40"
+                      }`}
+                    >
+                      <span className="text-xs font-bold text-foreground">{p.name}</span>
+                      <span className="mt-0.5 text-[11px] text-muted-foreground">{p.subtitle}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Range selector + recent user score */}
+            <div className="space-y-3">
+              <div className="space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  2. Question Difficulty Range
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {DIFFICULTY_RANGES.map((r) => {
+                    const active = selectedRange.id === r.id;
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => setSelectedRange(r)}
+                        className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
+                          active
+                            ? "border-primary bg-primary/10 ring-1 ring-primary/40"
+                            : "border-border/70 bg-card/60 hover:border-primary/40"
+                        }`}
+                      >
+                        <span className="text-xs font-semibold text-foreground">{r.label}</span>
+                        <span className="mt-0.5 text-[10px] text-muted-foreground">{r.hint}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {examHistory.length > 0 && (
+                <div className="rounded-xl border border-border/70 bg-card/70 p-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-foreground">
+                      Your Latest Exam Score ({examHistory.length} saved)
+                    </span>
+                    <Badge
+                      variant={examHistory[0].scorePct >= 75 ? "default" : "secondary"}
+                      className="font-mono text-[11px]"
+                    >
+                      {examHistory[0].scorePct}% ({examHistory[0].passedCount}/{examHistory[0].totalRounds})
+                    </Badge>
+                  </div>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {examHistory[0].packName} • {examHistory[0].rangeLabel} •{" "}
+                    {examHistory[0].flaggedIntegrity
+                      ? "Integrity Flagged"
+                      : `${examHistory[0].tabViolations} tab warnings`}
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* 8 Cognitive Games Grid */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

@@ -1,11 +1,12 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, type SetStateAction } from 'react';
+import { useAuth } from '@/hooks/useAuth';
 
-const STORAGE_KEY = 'dsa-war-progress';
-const STREAK_KEY = 'dsa-war-streak';
-const NOTES_KEY = 'dsa-war-notes';
-const GOAL_KEY = 'dsa-war-daily-goal';
-const HEATMAP_KEY = 'dsa-war-heatmap';
-const TIMESTAMPS_KEY = 'dsa-war-timestamps';
+const STORAGE_KEY = 'dsa-war-progress-v2';
+const STREAK_KEY = 'dsa-war-streak-v2';
+const NOTES_KEY = 'dsa-war-notes-v2';
+const GOAL_KEY = 'dsa-war-daily-goal-v2';
+const HEATMAP_KEY = 'dsa-war-heatmap-v2';
+const TIMESTAMPS_KEY = 'dsa-war-timestamps-v2';
 
 export interface StreakData {
   currentStreak: number;
@@ -23,51 +24,94 @@ function getToday(): string {
   return new Date().toISOString().split('T')[0];
 }
 
+function keyFor(base: string, userId?: string): string | null {
+  return userId ? `${base}:${userId}` : null;
+}
+
+function readJson<T>(base: string, userId: string | undefined, getFallback: () => T, parse?: (raw: unknown) => T): T {
+  const key = keyFor(base, userId);
+  if (!key) return getFallback();
+  try {
+    const saved = localStorage.getItem(key);
+    if (!saved) return getFallback();
+    const parsed = JSON.parse(saved);
+    return parse ? parse(parsed) : (parsed as T);
+  } catch {
+    return getFallback();
+  }
+}
+
+function useUserStorage<T>(
+  baseKey: string,
+  userId: string | undefined,
+  getFallback: () => T,
+  parse?: (raw: unknown) => T,
+): [T, (action: SetStateAction<T>) => void] {
+  const [state, setState] = useState<{ owner?: string; data: T }>(() => ({
+    owner: userId,
+    data: readJson(baseKey, userId, getFallback, parse),
+  }));
+
+  useEffect(() => {
+    setState({ owner: userId, data: readJson(baseKey, userId, getFallback, parse) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [baseKey, userId]);
+
+  const setData = useCallback(
+    (action: SetStateAction<T>) => {
+      if (!userId) return;
+      setState((prev) => {
+        const cur = prev.owner === userId ? prev.data : readJson(baseKey, userId, getFallback, parse);
+        const next = typeof action === 'function' ? (action as (p: T) => T)(cur) : action;
+        const key = keyFor(baseKey, userId);
+        if (key) {
+          try {
+            localStorage.setItem(key, JSON.stringify(next));
+          } catch {
+            // Ignore storage quota errors
+          }
+        }
+        return { owner: userId, data: next };
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [baseKey, userId],
+  );
+
+  const data = state.owner === userId ? state.data : getFallback();
+  return [data, setData];
+}
+
+const emptyRecord = <T,>(): Record<string, T> => ({});
+
 export function useProgress() {
-  const [completed, setCompleted] = useState<Record<string, boolean>>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const { user } = useAuth();
+  const userId = user?.id;
 
-  const [timestamps, setTimestamps] = useState<Record<string, string>>(() => {
-    try {
-      const saved = localStorage.getItem(TIMESTAMPS_KEY);
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [completed, setCompleted] = useUserStorage<Record<string, boolean>>(STORAGE_KEY, userId, emptyRecord);
+  const [timestamps, setTimestamps] = useUserStorage<Record<string, string>>(TIMESTAMPS_KEY, userId, emptyRecord);
 
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(completed));
-  }, [completed]);
-
-  useEffect(() => {
-    localStorage.setItem(TIMESTAMPS_KEY, JSON.stringify(timestamps));
-  }, [timestamps]);
-
-  const toggleComplete = useCallback((topicId: string, subtopicId: string, childIdx: number) => {
-    const key = `${topicId}__${subtopicId}__${childIdx}`;
-    setCompleted((prev) => {
-      const next = { ...prev };
-      if (next[key]) {
-        delete next[key];
-        setTimestamps((p) => {
-          const n = { ...p };
-          delete n[key];
-          return n;
-        });
-      } else {
-        next[key] = true;
-        setTimestamps((p) => ({ ...p, [key]: new Date().toISOString() }));
-      }
-      return next;
-    });
-  }, []);
+  const toggleComplete = useCallback(
+    (topicId: string, subtopicId: string, childIdx: number) => {
+      const key = `${topicId}__${subtopicId}__${childIdx}`;
+      setCompleted((prev) => {
+        const next = { ...prev };
+        if (next[key]) {
+          delete next[key];
+          setTimestamps((p) => {
+            const n = { ...p };
+            delete n[key];
+            return n;
+          });
+        } else {
+          next[key] = true;
+          setTimestamps((p) => ({ ...p, [key]: new Date().toISOString() }));
+        }
+        return next;
+      });
+    },
+    [setCompleted, setTimestamps],
+  );
 
   const isComplete = useCallback(
     (topicId: string, subtopicId: string, childIdx: number) => {
@@ -87,18 +131,12 @@ export function useProgress() {
 }
 
 export function useStreak() {
-  const [streakData, setStreakData] = useState<StreakData>(() => {
-    try {
-      const saved = localStorage.getItem(STREAK_KEY);
-      return saved ? JSON.parse(saved) : { currentStreak: 0, lastActiveDate: null, longestStreak: 0 };
-    } catch {
-      return { currentStreak: 0, lastActiveDate: null, longestStreak: 0 };
-    }
-  });
-
-  useEffect(() => {
-    localStorage.setItem(STREAK_KEY, JSON.stringify(streakData));
-  }, [streakData]);
+  const { user } = useAuth();
+  const [streakData, setStreakData] = useUserStorage<StreakData>(
+    STREAK_KEY,
+    user?.id,
+    () => ({ currentStreak: 0, lastActiveDate: null, longestStreak: 0 }),
+  );
 
   const recordActivity = useCallback(() => {
     const today = getToday();
@@ -109,38 +147,26 @@ export function useStreak() {
       yesterday.setDate(yesterday.getDate() - 1);
       const yesterdayStr = yesterday.toISOString().split('T')[0];
 
-      let newStreak: number;
-      if (prev.lastActiveDate === yesterdayStr) {
-        newStreak = prev.currentStreak + 1;
-      } else {
-        newStreak = 1;
-      }
+      const newStreak = prev.lastActiveDate === yesterdayStr ? prev.currentStreak + 1 : 1;
       const longestStreak = Math.max(prev.longestStreak, newStreak);
       return { currentStreak: newStreak, lastActiveDate: today, longestStreak };
     });
-  }, []);
+  }, [setStreakData]);
 
   return { ...streakData, recordActivity, setStreakData };
 }
 
 export function useNotes() {
-  const [notes, setNotes] = useState<Record<string, string>>(() => {
-    try {
-      const saved = localStorage.getItem(NOTES_KEY);
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const { user } = useAuth();
+  const [notes, setNotes] = useUserStorage<Record<string, string>>(NOTES_KEY, user?.id, emptyRecord);
 
-  useEffect(() => {
-    localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
-  }, [notes]);
-
-  const setNote = useCallback((topicId: string, subtopicId: string, note: string) => {
-    const key = `${topicId}__${subtopicId}`;
-    setNotes((prev) => ({ ...prev, [key]: note }));
-  }, []);
+  const setNote = useCallback(
+    (topicId: string, subtopicId: string, note: string) => {
+      const key = `${topicId}__${subtopicId}`;
+      setNotes((prev) => ({ ...prev, [key]: note }));
+    },
+    [setNotes],
+  );
 
   const getNote = useCallback(
     (topicId: string, subtopicId: string) => {
@@ -153,29 +179,23 @@ export function useNotes() {
 }
 
 export function useDailyGoal() {
-  const [goalData, setGoalData] = useState<DailyGoalData>(() => {
-    try {
-      const saved = localStorage.getItem(GOAL_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as Partial<DailyGoalData>;
-        if (parsed.date !== getToday()) {
-          return { target: parsed.target || 5, completed: 0, date: getToday() };
-        }
-        return {
-          target: parsed.target || 5,
-          completed: parsed.completed || 0,
-          date: parsed.date || getToday(),
-        };
+  const { user } = useAuth();
+  const [goalData, setGoalData] = useUserStorage<DailyGoalData>(
+    GOAL_KEY,
+    user?.id,
+    () => ({ target: 5, completed: 0, date: getToday() }),
+    (raw) => {
+      const parsed = (raw ?? {}) as Partial<DailyGoalData>;
+      if (parsed.date !== getToday()) {
+        return { target: parsed.target || 5, completed: 0, date: getToday() };
       }
-      return { target: 5, completed: 0, date: getToday() };
-    } catch {
-      return { target: 5, completed: 0, date: getToday() };
-    }
-  });
-
-  useEffect(() => {
-    localStorage.setItem(GOAL_KEY, JSON.stringify(goalData));
-  }, [goalData]);
+      return {
+        target: parsed.target || 5,
+        completed: parsed.completed || 0,
+        date: parsed.date || getToday(),
+      };
+    },
+  );
 
   const incrementGoal = useCallback(() => {
     setGoalData((prev) => {
@@ -185,43 +205,39 @@ export function useDailyGoal() {
       }
       return { ...prev, completed: prev.completed + 1 };
     });
-  }, []);
+  }, [setGoalData]);
 
   const decrementGoal = useCallback(() => {
     setGoalData((prev) => ({
       ...prev,
       completed: Math.max(0, prev.completed - 1),
     }));
-  }, []);
+  }, [setGoalData]);
 
-  const setTarget = useCallback((target: number) => {
-    setGoalData((prev) => ({ ...prev, target: Math.max(1, target) }));
-  }, []);
+  const setTarget = useCallback(
+    (target: number) => {
+      setGoalData((prev) => ({ ...prev, target: Math.max(1, target) }));
+    },
+    [setGoalData],
+  );
 
   return { ...goalData, incrementGoal, decrementGoal, setTarget, setGoalData };
 }
 
 export function useHeatmap() {
-  const [heatmap, setHeatmap] = useState<Record<string, number>>(() => {
-    try {
-      const saved = localStorage.getItem(HEATMAP_KEY);
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const { user } = useAuth();
+  const [heatmap, setHeatmap] = useUserStorage<Record<string, number>>(HEATMAP_KEY, user?.id, emptyRecord);
 
-  useEffect(() => {
-    localStorage.setItem(HEATMAP_KEY, JSON.stringify(heatmap));
-  }, [heatmap]);
-
-  const recordDay = useCallback((count = 1) => {
-    const today = getToday();
-    setHeatmap((prev) => ({
-      ...prev,
-      [today]: (prev[today] || 0) + count,
-    }));
-  }, []);
+  const recordDay = useCallback(
+    (count = 1) => {
+      const today = getToday();
+      setHeatmap((prev) => ({
+        ...prev,
+        [today]: (prev[today] || 0) + count,
+      }));
+    },
+    [setHeatmap],
+  );
 
   return { heatmap, recordDay, setHeatmap };
 }
@@ -236,16 +252,23 @@ export interface ImportedProgressPayload {
 }
 
 export function useExportImport() {
+  const { user } = useAuth();
+  const userId = user?.id;
+
   const exportData = useCallback(() => {
+    const readStr = (base: string) => {
+      const k = keyFor(base, userId);
+      return k ? JSON.parse(localStorage.getItem(k) || '{}') : {};
+    };
     const data = {
       version: 1,
       exportDate: new Date().toISOString(),
-      completed: JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'),
-      notes: JSON.parse(localStorage.getItem(NOTES_KEY) || '{}'),
-      streak: JSON.parse(localStorage.getItem(STREAK_KEY) || '{}'),
-      heatmap: JSON.parse(localStorage.getItem(HEATMAP_KEY) || '{}'),
-      timestamps: JSON.parse(localStorage.getItem(TIMESTAMPS_KEY) || '{}'),
-      dailyGoal: JSON.parse(localStorage.getItem(GOAL_KEY) || '{}'),
+      completed: readStr(STORAGE_KEY),
+      notes: readStr(NOTES_KEY),
+      streak: readStr(STREAK_KEY),
+      heatmap: readStr(HEATMAP_KEY),
+      timestamps: readStr(TIMESTAMPS_KEY),
+      dailyGoal: readStr(GOAL_KEY),
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -254,30 +277,37 @@ export function useExportImport() {
     a.download = `dsa-war-backup-${getToday()}.json`;
     a.click();
     URL.revokeObjectURL(url);
-  }, []);
+  }, [userId]);
 
-  const importData = useCallback((file: File): Promise<ImportedProgressPayload> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        try {
-          const text = typeof e.target?.result === 'string' ? e.target.result : '{}';
-          const data = JSON.parse(text) as ImportedProgressPayload;
-          if (data.completed) localStorage.setItem(STORAGE_KEY, JSON.stringify(data.completed));
-          if (data.notes) localStorage.setItem(NOTES_KEY, JSON.stringify(data.notes));
-          if (data.streak) localStorage.setItem(STREAK_KEY, JSON.stringify(data.streak));
-          if (data.heatmap) localStorage.setItem(HEATMAP_KEY, JSON.stringify(data.heatmap));
-          if (data.timestamps) localStorage.setItem(TIMESTAMPS_KEY, JSON.stringify(data.timestamps));
-          if (data.dailyGoal) localStorage.setItem(GOAL_KEY, JSON.stringify(data.dailyGoal));
-          resolve(data);
-        } catch (err) {
-          reject(err);
-        }
-      };
-      reader.onerror = () => reject(reader.error);
-      reader.readAsText(file);
-    });
-  }, []);
+  const importData = useCallback(
+    (file: File): Promise<ImportedProgressPayload> => {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const text = typeof e.target?.result === 'string' ? e.target.result : '{}';
+            const data = JSON.parse(text) as ImportedProgressPayload;
+            const save = (base: string, val: unknown) => {
+              const k = keyFor(base, userId);
+              if (k && val) localStorage.setItem(k, JSON.stringify(val));
+            };
+            save(STORAGE_KEY, data.completed);
+            save(NOTES_KEY, data.notes);
+            save(STREAK_KEY, data.streak);
+            save(HEATMAP_KEY, data.heatmap);
+            save(TIMESTAMPS_KEY, data.timestamps);
+            save(GOAL_KEY, data.dailyGoal);
+            resolve(data);
+          } catch (err) {
+            reject(err);
+          }
+        };
+        reader.onerror = () => reject(reader.error);
+        reader.readAsText(file);
+      });
+    },
+    [userId],
+  );
 
   return { exportData, importData };
 }

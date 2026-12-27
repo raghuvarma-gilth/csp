@@ -5,11 +5,13 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { generateMotionLevel, type MotionBlock, type MotionCellPos } from "../generators/motion";
 import { GameShell, type LevelWinStats } from "./GameShell";
-import type { GameMeta, LevelCompletion } from "../types";
+import type { ExamSessionConfig, GameMeta, LevelCompletion } from "../types";
 
 interface MotionGameProps {
   meta: GameMeta;
   level: number;
+  seedOverride?: number;
+  examSessionConfig?: ExamSessionConfig;
   completedLevels: Record<number, LevelCompletion>;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -26,6 +28,8 @@ interface MoveSnapshot {
 export function MotionGame({
   meta,
   level,
+  seedOverride,
+  examSessionConfig,
   completedLevels,
   isFullscreen,
   onToggleFullscreen,
@@ -33,7 +37,7 @@ export function MotionGame({
   onSelectLevel,
   onWin,
 }: MotionGameProps) {
-  const puzzle = useMemo(() => generateMotionLevel(level), [level]);
+  const puzzle = useMemo(() => generateMotionLevel(level, seedOverride), [level, seedOverride]);
   const [resetToken, setResetToken] = useState(0);
   const [ball, setBall] = useState<MotionCellPos>(puzzle.initialBall);
   const [blocks, setBlocks] = useState<MotionBlock[]>(puzzle.initialBlocks);
@@ -102,9 +106,15 @@ export function MotionGame({
         };
         setWon(winData);
         onWin(level, stars, elapsedRef.current, nextMoves);
+        examSessionConfig?.onStrictFinish({
+          status: "passed",
+          stars,
+          timeSeconds: elapsedRef.current,
+          summary: winData.summary,
+        });
       }
     },
-    [ball, blocks, moves, puzzle.target.r, puzzle.target.c, puzzle.optimalMoves, onWin, level],
+    [ball, blocks, moves, puzzle.target.r, puzzle.target.c, puzzle.optimalMoves, onWin, level, examSessionConfig],
   );
 
   /** Range of valid starting coords along the selected bar's axis, or orthogonal adjacent cells for player */
@@ -368,28 +378,37 @@ export function MotionGame({
       onBack={onBack}
       onSelectLevel={onSelectLevel}
       onReset={() => setResetToken((t) => t + 1)}
+      examLimitSeconds={Math.max(55, 110 - Math.floor(level / 2))}
+      examSessionConfig={examSessionConfig}
       onTimeUpdate={(s) => {
         elapsedRef.current = s;
       }}
       extraHud={
         <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleUndo}
-            disabled={history.length === 0 || Boolean(won)}
-            className="h-8 gap-1 text-xs"
-          >
-            <Undo2 className="h-3.5 w-3.5" />
-            Undo
-          </Button>
+          {!examSessionConfig && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleUndo}
+              disabled={history.length === 0 || Boolean(won)}
+              className="h-8 gap-1 text-xs"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+              Undo
+            </Button>
+          )}
+          <Badge variant="outline" className="font-mono text-xs border-amber-500/40 text-amber-400">
+            Goal: R{puzzle.target.r + 1}·C{puzzle.target.c + 1}
+          </Badge>
           <Badge variant="outline" className="font-mono text-xs">
             Moves: {moves}
           </Badge>
-          <Badge variant="outline" className="font-mono text-xs text-muted-foreground">
-            Optimal: {puzzle.optimalMoves}
-          </Badge>
+          {!examSessionConfig && (
+            <Badge variant="outline" className="font-mono text-xs text-muted-foreground">
+              Optimal: {puzzle.optimalMoves}
+            </Badge>
+          )}
         </div>
       }
     >
@@ -449,11 +468,16 @@ export function MotionGame({
                       )}
 
                       {isTarget && (
-                        <div className="flex flex-col items-center justify-center gap-0.5 pointer-events-none">
-                          <div className="flex h-7 w-7 items-center justify-center rounded-md border-2 border-amber-400 bg-black/50 sm:h-8 sm:w-8">
-                            <span className="h-3 w-3 rounded-[2px] bg-white/10" />
+                        <div className="pointer-events-none flex flex-col items-center justify-center gap-0.5">
+                          <div
+                            className={cn(
+                              "flex h-7 w-7 items-center justify-center rounded-md border-2 border-amber-400 bg-black/70 shadow-[0_0_12px_rgba(251,191,36,0.45)] sm:h-8 sm:w-8",
+                              isReachable && "ring-2 ring-amber-300 animate-pulse",
+                            )}
+                          >
+                            <span className="h-2.5 w-2.5 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)]" />
                           </div>
-                          <span className="font-mono text-[8px] font-bold tracking-wider text-amber-400">
+                          <span className="font-mono text-[8px] font-extrabold tracking-wider text-amber-400">
                             GOAL
                           </span>
                         </div>
@@ -513,6 +537,24 @@ export function MotionGame({
                 </div>
               );
             })}
+
+            {/* Persistent Goal Point Pin overlay (remains visible even if a bar slides across target) */}
+            <div
+              style={{
+                position: "absolute",
+                left: `calc((100% - ${(puzzle.cols - 1) * 6}px) * ${puzzle.target.c / puzzle.cols} + ${puzzle.target.c * 6}px)`,
+                top: `calc((100% - ${(puzzle.rows - 1) * 6}px) * ${puzzle.target.r / puzzle.rows} + ${puzzle.target.r * 6}px)`,
+                width: `calc((100% - ${(puzzle.cols - 1) * 6}px) / ${puzzle.cols})`,
+                height: `calc((100% - ${(puzzle.rows - 1) * 6}px) / ${puzzle.rows})`,
+              }}
+              className="pointer-events-none z-30 rounded-lg border-2 border-dashed border-amber-400/75"
+              aria-hidden
+            >
+              <span className="absolute -right-1 -top-1 flex h-3 w-3">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
+                <span className="relative inline-flex h-3 w-3 rounded-full bg-amber-400" />
+              </span>
+            </div>
 
             {/* 1x1 Burnt-Orange Player Cube with white dot */}
             <div

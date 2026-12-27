@@ -5,11 +5,13 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { evaluateDigitTokens, generateDigitLevel } from "../generators/digit";
 import { GameShell, type LevelWinStats } from "./GameShell";
-import type { GameMeta, LevelCompletion } from "../types";
+import type { ExamSessionConfig, GameMeta, LevelCompletion } from "../types";
 
 interface DigitGameProps {
   meta: GameMeta;
   level: number;
+  seedOverride?: number;
+  examSessionConfig?: ExamSessionConfig;
   completedLevels: Record<number, LevelCompletion>;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -21,6 +23,8 @@ interface DigitGameProps {
 export function DigitGame({
   meta,
   level,
+  seedOverride,
+  examSessionConfig,
   completedLevels,
   isFullscreen,
   onToggleFullscreen,
@@ -28,7 +32,7 @@ export function DigitGame({
   onSelectLevel,
   onWin,
 }: DigitGameProps) {
-  const puzzle = useMemo(() => generateDigitLevel(level), [level]);
+  const puzzle = useMemo(() => generateDigitLevel(level, seedOverride), [level, seedOverride]);
   const [resetToken, setResetToken] = useState(0);
   const [inputs, setInputs] = useState<(number | null)[]>(() =>
     Array.from({ length: puzzle.slotCount }, () => null),
@@ -75,6 +79,12 @@ export function DigitGame({
         };
         setWon(winData);
         onWin(level, stars, elapsedRef.current);
+        examSessionConfig?.onStrictFinish({
+          status: "passed",
+          stars,
+          timeSeconds: elapsedRef.current,
+          summary: winData.summary,
+        });
       } else {
         setMistakes((m) => m + 1);
         setWrongMsg(`Evaluates to ${val ?? "?"} — target is ${puzzle.target}. Adjust your digits.`);
@@ -125,6 +135,7 @@ export function DigitGame({
       level={level}
       completedLevels={completedLevels}
       examLimitSeconds={Math.max(35, 65 - Math.floor(level / 3))}
+      examSessionConfig={examSessionConfig}
       won={won}
       resetToken={resetToken}
       isFullscreen={isFullscreen}
