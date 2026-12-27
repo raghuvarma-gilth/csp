@@ -41,8 +41,8 @@ function formatCode(code: readonly number[]): string {
 
 export function generateSwitchLevel(level: number): SwitchLevel {
   const rng = createRng(seedFor(3, level));
-  const symbolCount = level <= 18 ? 4 : level <= 36 ? 5 : 6;
-  const layerCount = level <= 12 ? 1 : level <= 32 ? 2 : 3;
+  const symbolCount = level <= 25 ? 4 : level <= 60 ? 5 : 6;
+  const layerCount = level <= 20 ? 1 : level <= 55 ? 2 : 3;
 
   const topRow = shuffle(SYMBOLS.slice(0, symbolCount), rng);
   const fullLayers: number[][] = Array.from({ length: layerCount }, () =>

@@ -16,7 +16,7 @@ function check(cond: unknown, msg: string) {
 }
 
 check(COGNITIVE_GAMES.length === 8, "Expected 8 cognitive games");
-check(MAX_GAME_LEVEL === 50, "Expected MAX_GAME_LEVEL === 50");
+check(MAX_GAME_LEVEL === 100, "Expected MAX_GAME_LEVEL === 100");
 
 for (let level = 1; level <= MAX_GAME_LEVEL; level++) {
   // 1. Motion Challenge
@@ -77,4 +77,6 @@ for (let level = 1; level <= MAX_GAME_LEVEL; level++) {
   }
 }
 
-console.log(`Cognitive Games verification passed: 8 games x 50 levels (400 levels), ${checks} checks.`);
+console.log(
+  `Cognitive Games verification passed: 8 games x ${MAX_GAME_LEVEL} levels (${8 * MAX_GAME_LEVEL} levels), ${checks} checks.`,
+);

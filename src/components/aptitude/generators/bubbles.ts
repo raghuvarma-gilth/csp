@@ -13,7 +13,7 @@ export interface BubblesLevel {
 }
 
 function makeExpression(rng: () => number, level: number): { expression: string; value: number } {
-  if (level <= 12) {
+  if (level <= 20) {
     const mode = randInt(rng, 0, 2);
     if (mode === 0) {
       const a = randInt(rng, 4, 24);
@@ -30,7 +30,7 @@ function makeExpression(rng: () => number, level: number): { expression: string;
     return { expression: `${a} × ${b}`, value: a * b };
   }
 
-  if (level <= 30) {
+  if (level <= 55) {
     const mode = randInt(rng, 0, 3);
     if (mode === 0) {
       const a = randInt(rng, 4, 13);
@@ -51,7 +51,7 @@ function makeExpression(rng: () => number, level: number): { expression: string;
     return { expression: `${a} - ${b}`, value: a - b };
   }
 
-  // Levels 31..50: squares, percentages, multi-step arithmetic
+  // Levels 56..100: squares, percentages, multi-step arithmetic
   const mode = randInt(rng, 0, 3);
   if (mode === 0) {
     const pct = pick([10, 20, 25, 50], rng);
@@ -78,7 +78,7 @@ function makeExpression(rng: () => number, level: number): { expression: string;
 
 export function generateBubblesLevel(level: number): BubblesLevel {
   const rng = createRng(seedFor(8, level));
-  const bubbleCount = level <= 10 ? 4 : level <= 25 ? 5 : level <= 40 ? 6 : 7;
+  const bubbleCount = level <= 15 ? 4 : level <= 40 ? 5 : level <= 70 ? 6 : 7;
 
   const items: BubbleItem[] = [];
   const usedValues = new Set<number>();
@@ -87,7 +87,7 @@ export function generateBubblesLevel(level: number): BubblesLevel {
   while (items.length < bubbleCount && safety < 200) {
     safety++;
     let { expression, value } = makeExpression(rng, level);
-    if (level > 12 && level <= 30 && expression.includes("² - ")) {
+    if (level > 20 && level <= 55 && expression.includes("² - ")) {
       const n = Number(expression.split("²")[0]);
       const k = randInt(rng, 1, 7);
       expression = `${n}² - ${k}`;

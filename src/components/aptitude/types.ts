@@ -8,7 +8,7 @@ export type GameId =
   | "inductive"
   | "bubbles";
 
-export const MAX_GAME_LEVEL = 50;
+export const MAX_GAME_LEVEL = 100;
 
 export interface GameMeta {
   id: GameId;

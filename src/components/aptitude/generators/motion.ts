@@ -209,11 +209,11 @@ export function generateMotionLevel(level: number): MotionLevel {
   }
 
   const rng = createRng(seedFor(1, level));
-  const rows = level <= 8 ? 5 : 6;
-  const cols = level <= 8 ? 5 : 6;
-  const wallCount = level <= 10 ? 1 : level <= 28 ? 2 : 3;
-  const targetBarCount = level <= 8 ? 5 : level <= 22 ? 7 : level <= 38 ? 8 : 9;
-  const minOptimal = level <= 6 ? 5 : level <= 18 ? 7 : level <= 35 ? 9 : 11;
+  const rows = level <= 10 ? 5 : 6;
+  const cols = level <= 10 ? 5 : 6;
+  const wallCount = level <= 15 ? 1 : level <= 55 ? 2 : 3;
+  const targetBarCount = level <= 10 ? 5 : level <= 40 ? 7 : level <= 72 ? 8 : 9;
+  const minOptimal = level <= 10 ? 5 : level <= 35 ? 7 : level <= 70 ? 9 : 11;
 
   for (let attempt = 0; attempt < 90; attempt++) {
     const target: MotionCellPos =

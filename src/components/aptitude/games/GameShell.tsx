@@ -9,6 +9,7 @@ import {
   Clock,
   Grid3X3,
   HelpCircle,
+  Lock,
   Maximize2,
   Minimize2,
   RotateCcw,
@@ -88,6 +89,11 @@ export function GameShell({
   const mins = String(Math.floor(displaySeconds / 60)).padStart(2, "0");
   const secs = String(displaySeconds % 60).padStart(2, "0");
   const completedCount = Object.keys(completedLevels).length;
+  const isLevelUnlocked = (lvl: number) =>
+    lvl <= 1 || Boolean(completedLevels[lvl - 1]) || Boolean(completedLevels[lvl]);
+  const unlockedCount = Array.from({ length: MAX_GAME_LEVEL }, (_, i) => i + 1).filter(
+    isLevelUnlocked,
+  ).length;
   const progressPct = examMode ? Math.max(0, Math.round((remaining / examLimitSeconds) * 100)) : 100;
 
   return (
@@ -167,8 +173,15 @@ export function GameShell({
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8 rounded-l-none"
-                disabled={level >= MAX_GAME_LEVEL}
+                disabled={level >= MAX_GAME_LEVEL || !isLevelUnlocked(level + 1)}
                 onClick={() => onSelectLevel(level + 1)}
+                title={
+                  level >= MAX_GAME_LEVEL
+                    ? "Final level reached"
+                    : !isLevelUnlocked(level + 1)
+                      ? `Complete Level ${level} to unlock Level ${level + 1}`
+                      : `Go to Level ${level + 1}`
+                }
                 aria-label="Next level"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -245,36 +258,56 @@ export function GameShell({
       {showLevelGrid && (
         <Card className="surface-card border-border/80">
           <CardContent className="space-y-3 p-4">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Select Level (1 – {MAX_GAME_LEVEL})
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Select Level (1 – {MAX_GAME_LEVEL})
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Complete each challenge level to unlock the next ({unlockedCount}/{MAX_GAME_LEVEL} unlocked)
+                </p>
+              </div>
               <Button type="button" variant="ghost" size="sm" onClick={() => setShowLevelGrid(false)}>
                 Close
               </Button>
             </div>
-            <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-10">
+            <div className="grid max-h-[360px] grid-cols-5 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-10">
               {Array.from({ length: MAX_GAME_LEVEL }, (_, i) => i + 1).map((lvl) => {
                 const done = completedLevels[lvl];
+                const unlocked = isLevelUnlocked(lvl);
                 const isCurrent = lvl === level;
                 return (
                   <button
                     key={lvl}
                     type="button"
+                    disabled={!unlocked}
                     onClick={() => {
+                      if (!unlocked) return;
                       onSelectLevel(lvl);
                       setShowLevelGrid(false);
                     }}
+                    title={
+                      !unlocked
+                        ? `Complete Level ${lvl - 1} to unlock Level ${lvl}`
+                        : done
+                          ? `Level ${lvl} (${done.stars}/3 stars)`
+                          : `Play Level ${lvl}`
+                    }
                     className={cn(
                       "flex flex-col items-center justify-center rounded-lg border py-1.5 text-xs font-mono transition-colors",
-                      isCurrent
-                        ? "border-primary bg-primary/15 font-bold text-primary"
-                        : done
-                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
-                          : "border-border/60 bg-card hover:border-primary/40",
+                      !unlocked
+                        ? "border-border/40 bg-muted/20 text-muted-foreground/45 cursor-not-allowed"
+                        : isCurrent
+                          ? "border-primary bg-primary/15 font-bold text-primary"
+                          : done
+                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+                            : "border-border/60 bg-card hover:border-primary/40",
                     )}
                   >
-                    <span>{lvl}</span>
+                    <span className="flex items-center gap-0.5">
+                      {!unlocked && <Lock className="h-2.5 w-2.5" aria-hidden />}
+                      {lvl}
+                    </span>
                     {done && (
                       <span className="mt-0.5 flex gap-0.5">
                         {[1, 2, 3].map((s) => (
@@ -345,7 +378,7 @@ export function GameShell({
               ) : (
                 <Badge className="gap-1 bg-amber-500/20 text-amber-300">
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  All 50 Levels Cleared!
+                  All {MAX_GAME_LEVEL} Levels Cleared!
                 </Badge>
               )}
             </div>

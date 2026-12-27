@@ -36,7 +36,7 @@ function figureKey(f: PatternFigure): string {
 
 export function generateInductiveLevel(level: number): InductiveLevel {
   const rng = createRng(seedFor(7, level));
-  const ruleCount = level <= 14 ? 1 : level <= 32 ? 2 : 3;
+  const ruleCount = level <= 25 ? 1 : level <= 60 ? 2 : 3;
 
   const baseA: PatternFigure = {
     shape: pick(SHAPES, rng),

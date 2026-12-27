@@ -91,7 +91,7 @@ export function validateQueensPlacement(
 
 export function generateQueensLevel(level: number): QueensLevel {
   const rng = createRng(seedFor(4, level));
-  const size = level <= 8 ? 4 : level <= 18 ? 5 : level <= 30 ? 6 : level <= 42 ? 7 : 8;
+  const size = level <= 12 ? 4 : level <= 30 ? 5 : level <= 55 ? 6 : level <= 80 ? 7 : 8;
   const solution = solveNonAdjacentQueens(size, rng);
 
   // Grow contiguous regions outward from each Queen position
@@ -133,7 +133,7 @@ export function generateQueensLevel(level: number): QueensLevel {
     frontier.push({ r: next.r, c: next.c, reg: cur.reg });
   }
 
-  const starterCount = level <= 4 ? 1 : 0;
+  const starterCount = level <= 6 ? 1 : 0;
   const starterQueens =
     starterCount > 0 ? [{ r: 0, c: solution[0] }] : [];
 

@@ -104,7 +104,11 @@ const Aptitude = () => {
         setIsFullscreen(false);
         setActiveGameId(null);
       },
-      onSelectLevel: (lvl: number) => setActiveLevel(lvl),
+      onSelectLevel: (lvl: number) => {
+        if (lvl <= 1 || Boolean(completedLevels[lvl - 1]) || Boolean(completedLevels[lvl])) {
+          setActiveLevel(lvl);
+        }
+      },
       onWin: (lvl: number, stars: number, timeSeconds: number, moves?: number) =>
         recordCompletion(activeMeta.id, lvl, stars, timeSeconds, moves),
     };
@@ -146,7 +150,7 @@ const Aptitude = () => {
         <PageHeader
           eyebrow="Aptitude & Placement Games"
           title="Cognitive Placement Arena"
-          description="8 gamified cognitive assessments used by Capgemini, Cognizant, Aon/cut-e, Accenture, Deloitte, IBM, and LinkedIn — 50 progressive levels per game (400 levels)."
+          description="8 gamified cognitive assessments used by Capgemini, Cognizant, Aon/cut-e, Accenture, Deloitte, IBM, and LinkedIn — 100 progressive levels per game (800 levels)."
         />
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -191,7 +195,7 @@ const Aptitude = () => {
         <StatTile
           label="Max Levels / Game"
           value={`${MAX_GAME_LEVEL}`}
-          hint="Selectable level 1 to 50"
+          hint="Sequential unlock: Level 1 to 100"
           icon={<Award className="h-4 w-4" aria-hidden />}
         />
       </div>
@@ -275,7 +279,7 @@ const Aptitude = () => {
                     ) : (
                       <>
                         <Play className="h-3.5 w-3.5" aria-hidden />
-                        Play Level 1–50
+                        Play Level 1
                       </>
                     )}
                   </Button>

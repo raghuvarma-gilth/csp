@@ -95,13 +95,13 @@ export function checkPipesConnected(
 
 export function generatePipesLevel(level: number): PipesLevel {
   const rng = createRng(seedFor(6, level));
-  const size = level <= 15 ? 4 : level <= 34 ? 5 : 6;
+  const size = level <= 25 ? 4 : level <= 60 ? 5 : 6;
   const dr = [-1, 0, 1, 0];
   const dc = [0, 1, 0, -1];
 
   // Find a winding self-avoiding path from (0,0) to (size-1, size-1)
   let chosenPath: { r: number; c: number }[] = [];
-  const minPathLen = Math.min(size * size - 1, size * 2 - 1 + Math.floor(level / 8));
+  const minPathLen = Math.min(size * size - 1, size * 2 - 1 + Math.floor(level / 15));
 
   for (let attempt = 0; attempt < 40; attempt++) {
     const visited = new Set<string>(["0,0"]);

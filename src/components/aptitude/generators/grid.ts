@@ -58,11 +58,11 @@ function makeSymmetryRound(rng: () => number, patternSize: number, forceSymmetri
 
 export function generateGridLevel(level: number): GridLevel {
   const rng = createRng(seedFor(2, level));
-  const gridSize = level <= 20 ? 4 : 5;
+  const gridSize = level <= 35 ? 4 : 5;
   const dotCount =
-    level <= 6 ? 2 : level <= 16 ? 3 : level <= 28 ? 4 : level <= 40 ? 5 : 6;
-  const flashDurationMs = Math.max(550, 950 - level * 8);
-  const patternSize = level <= 18 ? 3 : 4;
+    level <= 10 ? 2 : level <= 28 ? 3 : level <= 52 ? 4 : level <= 76 ? 5 : 6;
+  const flashDurationMs = Math.max(450, 950 - level * 5);
+  const patternSize = level <= 30 ? 3 : 4;
 
   const allIndices = Array.from({ length: gridSize * gridSize }, (_, i) => i);
   const dotSequence = shuffle(allIndices, rng).slice(0, dotCount);
