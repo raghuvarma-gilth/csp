@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Grid3X3,
   HelpCircle,
   Maximize2,
@@ -37,6 +39,8 @@ interface GameShellProps {
   onSelectLevel: (level: number) => void;
   onReset: () => void;
   onTimeUpdate?: (seconds: number) => void;
+  /** Real-time exam countdown limit for this level (seconds). Defaults to 90s when Exam Timer is on. */
+  examLimitSeconds?: number;
   extraHud?: ReactNode;
   children: ReactNode;
 }
@@ -53,10 +57,12 @@ export function GameShell({
   onSelectLevel,
   onReset,
   onTimeUpdate,
+  examLimitSeconds = 90,
   extraHud,
   children,
 }: GameShellProps) {
   const [seconds, setSeconds] = useState(0);
+  const [examMode, setExamMode] = useState(true);
   const [showHelp, setShowHelp] = useState(false);
   const [showLevelGrid, setShowLevelGrid] = useState(false);
 
@@ -76,14 +82,18 @@ export function GameShell({
     return () => window.clearInterval(id);
   }, [won, onTimeUpdate]);
 
-  const mins = String(Math.floor(seconds / 60)).padStart(2, "0");
-  const secs = String(seconds % 60).padStart(2, "0");
+  const remaining = Math.max(0, examLimitSeconds - seconds);
+  const timedOut = examMode && !won && remaining === 0;
+  const displaySeconds = examMode ? remaining : seconds;
+  const mins = String(Math.floor(displaySeconds / 60)).padStart(2, "0");
+  const secs = String(displaySeconds % 60).padStart(2, "0");
   const completedCount = Object.keys(completedLevels).length;
+  const progressPct = examMode ? Math.max(0, Math.round((remaining / examLimitSeconds) * 100)) : 100;
 
   return (
     <div className="space-y-4">
       {/* Top Game Toolbar */}
-      <Card className="surface-card border border-border/70">
+      <Card className="surface-card overflow-hidden border border-border/70">
         <CardContent className="flex flex-wrap items-center justify-between gap-3 p-3.5 sm:p-4">
           <div className="flex flex-wrap items-center gap-2.5">
             <Button type="button" variant="outline" size="sm" onClick={onBack} className="gap-1.5">
@@ -109,10 +119,26 @@ export function GameShell({
           <div className="flex flex-wrap items-center gap-2">
             {extraHud}
 
-            <div className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-muted/40 px-2.5 py-1.5 font-mono text-xs">
-              <TimerIcon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-              {mins}:{secs}
-            </div>
+            <button
+              type="button"
+              onClick={() => setExamMode((m) => !m)}
+              title="Toggle Real-Time Company Exam Countdown vs Practice Timer"
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-xs transition-colors",
+                examMode
+                  ? remaining <= 15 && !won
+                    ? "border-destructive/60 bg-destructive/15 text-destructive animate-pulse"
+                    : "border-primary/40 bg-primary/10 text-primary"
+                  : "border-border/70 bg-muted/40 text-muted-foreground",
+              )}
+            >
+              {examMode ? (
+                <TimerIcon className="h-3.5 w-3.5" aria-hidden />
+              ) : (
+                <Clock className="h-3.5 w-3.5" aria-hidden />
+              )}
+              <span>{examMode ? `Exam ${mins}:${secs}` : `${mins}:${secs}`}</span>
+            </button>
 
             <div className="inline-flex items-center rounded-lg border border-border/70">
               <Button
@@ -177,7 +203,33 @@ export function GameShell({
             </Button>
           </div>
         </CardContent>
+
+        {examMode && (
+          <div className="h-1 w-full bg-muted/40">
+            <div
+              className={cn(
+                "h-full transition-all duration-1000 ease-linear",
+                remaining <= 15 ? "bg-destructive" : "bg-primary",
+              )}
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+        )}
       </Card>
+
+      {timedOut && (
+        <Card className="surface-card border-amber-500/40 bg-amber-500/10">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-3.5 text-xs">
+            <span className="flex items-center gap-2 font-medium text-amber-300">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              Exam time expired for Level {level} — you can keep finishing for practice or reset to beat the clock!
+            </span>
+            <Button type="button" size="sm" variant="outline" onClick={onReset}>
+              Retry Under Clock
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {showHelp && (
         <Card className="surface-card border-primary/30 bg-primary/5">
@@ -270,7 +322,7 @@ export function GameShell({
                   </div>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {won.summary} • Time {mins}:{secs}
+                  {won.summary} • Solved in {seconds}s
                 </p>
               </div>
             </div>

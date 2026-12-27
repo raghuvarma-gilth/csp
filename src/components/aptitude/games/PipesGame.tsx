@@ -47,7 +47,10 @@ function PipeSvg({
   return (
     <svg
       viewBox="0 0 100 100"
-      className="h-full w-full transition-transform duration-150"
+      className={cn(
+        "h-full w-full transition-transform duration-150",
+        powered && !isSource && "drop-shadow-[0_0_6px_rgba(34,211,238,0.55)]",
+      )}
       style={{ transform: `rotate(${rotation * 90}deg)` }}
     >
       {shape === "straight" && (
@@ -140,6 +143,7 @@ export function PipesGame({
       meta={meta}
       level={level}
       completedLevels={completedLevels}
+      examLimitSeconds={Math.max(45, 95 - Math.floor(level / 2))}
       won={won}
       resetToken={resetToken}
       isFullscreen={isFullscreen}

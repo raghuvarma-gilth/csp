@@ -21,7 +21,7 @@ check(MAX_GAME_LEVEL === 50, "Expected MAX_GAME_LEVEL === 50");
 for (let level = 1; level <= MAX_GAME_LEVEL; level++) {
   // 1. Motion Challenge
   const m = generateMotionLevel(level);
-  const mBfs = solveMotionBfs(m.rows, m.cols, m.target, m.walls, m.initialBall, m.initialBlocks, 14000);
+  const mBfs = solveMotionBfs(m.rows, m.cols, m.target, m.walls, m.initialBall, m.initialBlocks, 20000);
   check(mBfs !== null && mBfs > 0, `Motion level ${level} is not solvable or already solved`);
 
   // 2. Grid Challenge

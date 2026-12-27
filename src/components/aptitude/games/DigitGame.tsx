@@ -93,11 +93,38 @@ export function DigitGame({
 
   const usedSet = new Set(inputs.filter((v): v is number => v !== null));
 
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>();
+  keyHandlerRef.current = (e: KeyboardEvent) => {
+    if (won) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (/^[1-9]$/.test(e.key)) {
+      e.preventDefault();
+      handleDigitPress(Number(e.key));
+    } else if (e.key === "Backspace" || e.key === "Delete") {
+      e.preventDefault();
+      if (inputs[activeSlot] !== null) {
+        clearSlot(activeSlot);
+      } else {
+        const lastFilled = [...inputs].reverse().findIndex((v) => v !== null);
+        if (lastFilled >= 0) {
+          clearSlot(inputs.length - 1 - lastFilled);
+        }
+      }
+    }
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keyHandlerRef.current?.(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <GameShell
       meta={meta}
       level={level}
       completedLevels={completedLevels}
+      examLimitSeconds={Math.max(35, 65 - Math.floor(level / 3))}
       won={won}
       resetToken={resetToken}
       isFullscreen={isFullscreen}

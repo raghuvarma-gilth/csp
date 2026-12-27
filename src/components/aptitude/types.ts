@@ -28,7 +28,7 @@ export const COGNITIVE_GAMES: GameMeta[] = [
     askedIn: "Capgemini, Cognizant, Aon / cut-e",
     skillTested: "Spatial planning & shortest-path foresight",
     howToPlay:
-      "Click a tile to select it, then move it into adjacent empty spaces (fixed dark blocks cannot move). Reach the glowing portal with the red ball in the fewest moves.",
+      "Drag or slide horizontal/vertical color bars along their groove (fixed □ blocks stay locked), and move the orange cube into the golden GOAL tile in as few moves as possible. Arrow keys / WASD and Undo are also supported.",
     accentColor: "#ef4444",
   },
   {

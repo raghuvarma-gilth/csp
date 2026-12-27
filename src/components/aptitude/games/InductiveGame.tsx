@@ -150,6 +150,7 @@ export function InductiveGame({
       meta={meta}
       level={level}
       completedLevels={completedLevels}
+      examLimitSeconds={Math.max(30, 50 - Math.floor(level / 3))}
       won={won}
       resetToken={resetToken}
       isFullscreen={isFullscreen}

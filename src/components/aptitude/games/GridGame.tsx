@@ -132,6 +132,16 @@ export function GridGame({
               <Sparkles className="h-4 w-4" />
               Memorize dot #{stepIdx + 1} of {puzzle.dotCount}…
             </p>
+            <div className="h-1.5 w-48 overflow-hidden rounded-full bg-muted">
+              <div
+                key={`flash-${stepIdx}-${resetToken}`}
+                className="h-full bg-violet-500"
+                style={{
+                  animation: `shrinkWidth ${puzzle.flashDurationMs}ms linear forwards`,
+                }}
+              />
+            </div>
+            <style>{`@keyframes shrinkWidth { from { width: 100%; } to { width: 0%; } }`}</style>
             <div
               className="grid gap-2 rounded-2xl border border-border/70 bg-muted/30 p-3"
               style={{

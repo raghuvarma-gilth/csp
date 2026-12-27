@@ -136,6 +136,7 @@ export function QueensGame({
       meta={meta}
       level={level}
       completedLevels={completedLevels}
+      examLimitSeconds={Math.max(60, 120 - level)}
       won={won}
       resetToken={resetToken}
       isFullscreen={isFullscreen}
